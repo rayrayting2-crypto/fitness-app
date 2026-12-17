@@ -43,6 +43,8 @@ h1{margin:4px 0 0;font-size:28px;line-height:1.1}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px #0004}
 .sw[aria-checked=true]{background:var(--go)}.sw[aria-checked=true]::after{transform:translateX(24px)}
 ol{margin:0;padding-left:1.3em}li+li{margin-top:4px}
+.msg{background:var(--infoSoft);border-radius:12px;padding:10px 14px;font-size:15px}.msg.err{background:light-dark(#fde6e2,#3a1712)}
+.diag{font-size:12px;color:var(--muted);word-break:break-all}
 .saved{color:var(--go);font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -63,6 +65,8 @@ ol{margin:0;padding-left:1.3em}li+li{margin-top:4px}
     <div class="meta" id="pstate">檢查中…</div>
     <button class="big" type="button" id="pBtn" disabled>開啟通知</button>
     <button class="btn" type="button" id="tBtn" hidden>送一則測試通知</button>
+    <div class="msg" id="pmsg" hidden></div>
+    <div class="diag" id="diag"></div>
   </section>
 
   <section class="card">
@@ -88,26 +92,41 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e;
 $("instBtn").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("instBtn").hidden = true; };
 addEventListener("appinstalled", () => { $("install").hidden = true; });
 
+function pmsg(m, err){ const b = $("pmsg"); b.hidden = !m; b.textContent = m || ""; b.className = "msg" + (err ? " err" : ""); }
 async function showPush(){
   const st = await App.pushState(), b = $("pBtn");
-  b.disabled = st === "unsupported" || st === "denied";
+  b.disabled = st === "unsupported";
   $("tBtn").hidden = st !== "on";
   b.className = "big" + (st === "on" ? " off" : "");
-  b.textContent = st === "on" ? "關閉這支手機的通知" : "開啟通知";
+  b.textContent = st === "on" ? "關閉這支手機的通知" : st === "denied" ? "通知被封鎖（看下面怎麼打開）" : "開啟通知";
   $("pstate").textContent = {
     on: "✅ 這支手機會收到通知。",
     off: "還沒開。按下面的按鈕，跳出詢問時選「允許」。",
-    denied: "通知被封鎖了：長按主畫面的「減脂」圖示 → 應用程式資訊 → 通知 → 打開，再回來這頁。",
-    unsupported: standalone ? "這個瀏覽器不支援推播，請改用 Chrome 安裝。" : "請先用 Chrome 把 app 裝到主畫面，從主畫面打開後再開通知。",
+    nosw: "背景程式還沒啟動。把 app 完全關掉（多工畫面滑掉）再打開一次；還是不行，按下面的按鈕看錯誤訊息。",
+    denied: DENIED,
+    unsupported: "這個瀏覽器不支援推播，請改用 Chrome 安裝。",
   }[st];
+  App.pushDiag().then(d => $("diag").textContent = "診斷：" + d);
 }
+const SAMSUNG = /SamsungBrowser/.test(navigator.userAgent);
+const DENIED = SAMSUNG
+  ? "通知被封鎖了。手機「設定 → 應用程式 → Samsung 網際網路 → 通知」打開；再到 Samsung 網際網路「≡ → 設定 → 網站和下載 → 通知」把這個網站改成允許。改完回來重開 app。"
+  : "通知被封鎖了：長按主畫面的「減脂」圖示 → 應用程式資訊 → 通知 → 打開，再回來重開 app。";
 $("pBtn").onclick = async () => {
-  const b = $("pBtn"); b.disabled = true;
-  try { const st = await App.pushState(); if (st === "on") await App.pushDisable(); else { const r = await App.pushEnable(); if (r === "on") { banner("通知已開啟，送一則測試給你。"); await App.rpc("push_test"); } } }
-  catch (e) { banner(App.errMsg(e) || String(e), true); }
-  showPush();
+  const b = $("pBtn"); b.disabled = true; pmsg("處理中…");
+  try {
+    const st = await App.pushState();
+    if (st === "on") { await App.pushDisable(); pmsg("已關閉這支手機的通知。"); }
+    else {
+      const r = await App.pushEnable(s => pmsg(s));
+      if (r === "on") { pmsg("✅ 通知已開啟，送一則測試給你，幾秒內會跳出來。"); await App.rpc("push_test"); }
+      else if (r === "denied") pmsg(DENIED, true);
+      else pmsg("沒有跳出詢問視窗（或被關掉了）。" + (SAMSUNG ? "Samsung 網際網路常會擋：" + DENIED : "再按一次試試；還是沒有，長按主畫面圖示 → 應用程式資訊 → 通知 → 打開。"), true);
+    }
+  } catch (e) { pmsg("出錯了：" + (e && e.code ? App.errMsg(e) : (e && e.message) || String(e)) + "。把這段畫面截圖給 Claude。", true); }
+  b.disabled = false; showPush();
 };
-$("tBtn").onclick = async () => { try { await App.rpc("push_test"); banner("已送出，幾秒內會跳通知。沒收到的話，看手機是不是開了勿擾或省電模式。"); } catch (e) { banner(App.errMsg(e), true); } };
+$("tBtn").onclick = async () => { try { await App.rpc("push_test"); pmsg("已送出，幾秒內會跳通知。沒收到的話，看手機是不是開了勿擾或省電模式。"); } catch (e) { pmsg(App.errMsg(e), true); } };
 
 function render(){
   $("list").innerHTML = rems.map(r => `<div class="rm${r.enabled ? "" : " dis"}" data-c="${esc(r.code)}">

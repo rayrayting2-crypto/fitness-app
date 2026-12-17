@@ -1,7 +1,7 @@
 /* Service worker：離線可開、收推播、點通知打開對應頁面 */
-const V = "fa-v1";
+const V = "fa-v2";
 const SHELL = ["./", "index.html", "train.html", "settings.html", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
-self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {}))))); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 /* 自己的檔案：先拿網路最新版，沒網路才用快取；資料庫請求不經過快取 */
 self.addEventListener("fetch", e => {

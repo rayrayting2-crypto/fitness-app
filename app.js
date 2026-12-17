@@ -43,23 +43,39 @@ const cacheGet = k => { try { return JSON.parse(localStorage.getItem("fa_c_" + k
 const b64u = s => { const p = "=".repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 const swReady = "serviceWorker" in navigator ? navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready) : Promise.reject(new Error("no sw"));
 swReady.catch(() => {});
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + "逾時")), ms))]);
+const regReady = () => withTimeout(swReady, 8000, "背景程式（service worker）啟動");
 async function pushState() {
+  if (!("serviceWorker" in navigator)) return "unsupported";
   if (!("Notification" in window) || !("PushManager" in window)) return "unsupported";
   if (Notification.permission === "denied") return "denied";
-  try { const reg = await swReady; const s = await reg.pushManager.getSubscription(); return s ? "on" : "off"; } catch { return "off"; }
+  try { const reg = await regReady(); const s = await reg.pushManager.getSubscription(); return s ? "on" : "off"; } catch { return "nosw"; }
 }
-async function pushEnable() {
-  const p = await Notification.requestPermission();
+/* 診斷：哪一步卡住，畫面上看得到 */
+async function pushDiag() {
+  const ua = navigator.userAgent, br = /SamsungBrowser\/([\d.]+)/.exec(ua) ? "Samsung 網際網路 " + RegExp.$1 : /Chrome\/([\d.]+)/.exec(ua) ? "Chrome " + RegExp.$1 : "其他瀏覽器";
+  let sw = "無";
+  try { const r = await navigator.serviceWorker.getRegistration(); sw = r ? (r.active ? "active" : r.installing ? "installing" : r.waiting ? "waiting" : "registered") : "未註冊"; } catch (e) { sw = "錯誤"; }
+  const mode = matchMedia("(display-mode: standalone)").matches ? "主畫面 app" : "瀏覽器分頁";
+  return `${br}｜${mode}｜通知權限 ${"Notification" in window ? Notification.permission : "不支援"}｜推播 ${"PushManager" in window ? "支援" : "不支援"}｜SW ${sw}`;
+}
+async function pushEnable(onStep) {
+  const step = s => { try { onStep && onStep(s); } catch {} };
+  step("詢問通知權限…");
+  let p = Notification.permission;
+  if (p !== "granted") p = await new Promise(res => { const r = Notification.requestPermission(res); if (r && r.then) r.then(res); });
   if (p !== "granted") return p;
-  const reg = await swReady;
+  step("向手機登記推播…");
+  const reg = await regReady();
   let s = await reg.pushManager.getSubscription();
   if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID) });
   const j = s.toJSON();
+  step("存到資料庫…");
   await rpc("push_subscribe", { endpoint: j.endpoint, keys: j.keys, ua: navigator.userAgent });
   return "on";
 }
 async function pushDisable() {
-  const reg = await swReady, s = await reg.pushManager.getSubscription();
+  const reg = await regReady(), s = await reg.pushManager.getSubscription();
   if (s) { await rpc("push_unsubscribe", { endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); }
   return "off";
 }
@@ -83,5 +99,5 @@ function nav() {
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", nav); else nav();
 
-window.App = { rpc, key, errMsg, NOKEY, cacheGet, cacheSet, pushState, pushEnable, pushDisable };
+window.App = { rpc, key, errMsg, NOKEY, cacheGet, cacheSet, pushState, pushEnable, pushDisable, pushDiag };
 })();
