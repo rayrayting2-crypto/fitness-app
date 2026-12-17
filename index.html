@@ -125,6 +125,13 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
 .ck .tx b{font-weight:500}
 .ck:active .bx{transform:scale(.9)}
 .ck.allok{justify-content:center;color:var(--go);font-weight:700;border-top:1px solid var(--line)}
+.rvk{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted)}.rvk b{font-family:"Barlow Condensed","Noto Sans TC",sans-serif;font-size:22px;color:var(--ink);margin-right:2px}
+.rvk .up{color:var(--go)}.rvk .dn{color:#d9534f}
+.rvx{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.rvx i{font-style:normal;font-weight:700;text-align:center;line-height:1.5}.rvx i.up{color:var(--go)}.rvx i.dn{color:#d9534f}.rvx i.eq,.rvx i.nw{color:var(--muted)}
+.rvx .nm{font-weight:600}.rvx .st{grid-column:2;font-family:"Barlow Condensed","Noto Sans TC",sans-serif;font-size:17px;color:var(--muted)}
+.rvx .nt{grid-column:2;font-size:13px;background:var(--soft,#f4f6f2);border-radius:8px;padding:4px 8px;white-space:pre-line}
+.rvx .ad{display:inline-block;margin-left:6px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--goSoft,#dff3e7);color:var(--go)}
 </style>
 </head>
 <body>
@@ -144,6 +151,11 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
     <h2 id="h-check"><span>今日清單</span><span id="checkCount"></span></h2>
     <div class="cbar"><i id="checkBar"></i></div>
     <div id="checks" class="checks"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-review" id="review" hidden>
+    <h2 id="h-review"><span>昨天的訓練分析</span><span id="reviewDay"></span></h2>
+    <div id="reviewBody"></div>
   </section>
 
   <section class="card" aria-labelledby="h-goal">
@@ -445,9 +457,30 @@ function render(d){
 }
 
 async function load(refresh){
-  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; loadChecks(); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
+  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; loadChecks(); loadReview(); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
   catch (e) { showBanner(errMsg(e)); $("updated").textContent = "未連線"; }
 }
+/* 昨天的訓練分析（沒練就不顯示） */
+async function loadReview(){
+  const y = new Date(); y.setDate(y.getDate() - 1); const yd = iso(y);
+  let r; try { r = await App.rpc("workout_day_review", [yd]); } catch { return; }
+  $("review").hidden = !r; if (!r) return;
+  const pct = r.prev_volume > 0 ? Math.round((r.volume / r.prev_volume - 1) * 100) : null;
+  const ST = {up:["▲","up","進步"], down:["▼","dn","比上次少"], same:["＝","eq","持平"], first:["新","nw","第一次"]};
+  $("reviewDay").textContent = `${md(yd)}｜${r.title}`;
+  $("reviewBody").innerHTML = `<div class="rvk"><span><b>${r.sets}</b>/ ${r.planned} 組</span>`
+    + (pct != null ? `<span class="${pct >= 0 ? "up" : "dn"}"><b>${pct >= 0 ? "+" : ""}${pct}%</b>總量（對上次 ${esc(r.title)}）</span>` : "")
+    + (r.watch ? `<span><b>${r.watch.min ?? "—"}</b>分・平均心率 ${r.watch.avg_hr ?? "—"}・${r.watch.kcal ?? "—"} kcal</span>` : r.minutes ? `<span><b>${r.minutes}</b>分鐘（記錄時間）</span>` : "")
+    + `</div>`
+    + (r.exercises || []).map(x => { const s = ST[x.status] || ST.same;
+        return `<div class="rvx"><i class="${s[1]}" title="${s[2]}">${s[0]}</i><span class="nm">${esc(x.name)}${x.add_next ? '<span class="ad">下次加重</span>' : ""}</span>
+          <span class="st">${esc(x.txt)}${x.sets < x.target ? `（少 ${x.target - x.sets} 組）` : ""}</span>${x.note ? `<span class="nt">${esc(x.note)}</span>` : ""}</div>`; }).join("")
+    + (r.skipped && r.skipped.length ? `<div class="rvx"><i class="eq">–</i><span class="nm">跳過：${esc(r.skipped.join("、"))}</span></div>` : "")
+    + (r.session_note ? `<div class="rvx"><i class="eq">✎</i><span class="nt" style="grid-column:2">${esc(r.session_note)}</span></div>` : "")
+    + `<div class="meta" style="margin-top:6px">▲▼ 用每個動作最好那組的估算最大重量（e1RM）跟上次比；秒數動作比總秒數。</div>`;
+  if (location.hash === "#review") $("review").scrollIntoView({block: "start"});
+}
+
 /* 今日清單：打勾存到資料庫；打勾的項目當天就不再推播 */
 let checks = App.cacheGet("checks") || null;
 function renderChecks(){

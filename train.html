@@ -451,7 +451,11 @@ async function keepAwake(){
   try { if (!wlock && navigator.wakeLock && document.visibilityState === "visible") { wlock = await navigator.wakeLock.request("screen"); wlock.addEventListener("release", () => { wlock = null; awakeUI(); }); } } catch { wlock = null; }
   awakeUI();
 }
+/* 螢幕關掉或切到別的 app 時，由伺服器在時間到時推播提醒 */
+const restPush = (sec, label) => App.rpc("rest_start", {sec: Math.round(sec), label: label || ""}).catch(() => {});
+const restCancel = () => App.rpc("rest_cancel", {}).catch(() => {});
 function startRest(s, label){
+  restPush(s, label);
   ensureAudio(); keepAwake();
   tTotal = s; tEnd = Date.now() + s * 1000; $("tlbl").textContent = label || ""; schedule(s);
   $("timer").className = "timer run"; clearInterval(tTick); tTick = setInterval(tick, 250); tick();
@@ -468,8 +472,8 @@ function tick(){
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { keepAwake(); if (tTick) tick(); } });
 const RESTS = [60, 90, 120, 150, 180];
 function showRest(){ $("tRest").textContent = ls.get("wl_rest", 90) + "s"; }
-$("tPlus").onclick = () => { if (tTick) { ensureAudio(); tEnd += 15000; tTotal += 15; schedule((tEnd - Date.now()) / 1000); tick(); } else startRest(15, "多休 15 秒"); };
-$("tStop").onclick = () => { cancelSched(); clearInterval(tTick); tTick = null; $("timer").className = "timer"; $("clock").textContent = "休息"; $("tlbl").textContent = "完成一組後自動倒數"; $("tbar").style.width = "0"; };
+$("tPlus").onclick = () => { if (tTick) { ensureAudio(); tEnd += 15000; tTotal += 15; schedule((tEnd - Date.now()) / 1000); restPush((tEnd - Date.now()) / 1000, $("tlbl").textContent); tick(); } else startRest(15, "多休 15 秒"); };
+$("tStop").onclick = () => { restCancel(); cancelSched(); clearInterval(tTick); tTick = null; $("timer").className = "timer"; $("clock").textContent = "休息"; $("tlbl").textContent = "完成一組後自動倒數"; $("tbar").style.width = "0"; };
 $("tRest").onclick = () => { const c = ls.get("wl_rest", 90); ls.set("wl_rest", RESTS[(RESTS.indexOf(c) + 1) % RESTS.length]); showRest(); };
 
 async function manage(){
