@@ -114,6 +114,17 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
 .glance b small{font-size:14px;font-weight:600;margin-left:2px;opacity:.75}
 .glance span{font-size:12px;opacity:.75}
 .glance .warn b{color:#ff8a6b}
+.cbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:-2px 0 2px}.cbar i{display:block;height:100%;width:0;background:var(--go);transition:width .3s}
+.checks{display:grid}
+.ck{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 2px;border:0;border-top:1px solid var(--line);background:none;color:inherit;text-align:left;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ck:first-child{border-top:0}
+.ck .bx{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--muted);display:grid;place-items:center;font-size:17px;font-weight:700;color:transparent;transition:all .15s}
+.ck .tx{flex:1;display:grid;line-height:1.35}.ck .tx small{font-size:12px;color:var(--muted)}
+.ck.on .bx{background:var(--go);border-color:var(--go);color:#fff}
+.ck.on .tx b{color:var(--muted);text-decoration:line-through;font-weight:500}
+.ck .tx b{font-weight:500}
+.ck:active .bx{transform:scale(.9)}
+.ck.allok{justify-content:center;color:var(--go);font-weight:700;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -127,6 +138,12 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
     <a class="go" id="goTrain" href="train.html">開始訓練 →</a>
     <div class="week" id="week" aria-label="本週訓練"></div>
     <div class="glance" id="glance"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-check" id="checkCard" hidden>
+    <h2 id="h-check"><span>今日清單</span><span id="checkCount"></span></h2>
+    <div class="cbar"><i id="checkBar"></i></div>
+    <div id="checks" class="checks"></div>
   </section>
 
   <section class="card" aria-labelledby="h-goal">
@@ -428,9 +445,32 @@ function render(d){
 }
 
 async function load(refresh){
-  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
+  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; loadChecks(); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
   catch (e) { showBanner(errMsg(e)); $("updated").textContent = "未連線"; }
 }
+/* 今日清單：打勾存到資料庫；打勾的項目當天就不再推播 */
+let checks = App.cacheGet("checks") || null;
+function renderChecks(){
+  if (!checks || !checks.items) return;
+  const it = checks.items, n = it.filter(x => x.done).length;
+  $("checkCard").hidden = !it.length;
+  $("checkCount").textContent = `${n} / ${it.length}`;
+  $("checkBar").style.width = (it.length ? n / it.length * 100 : 0) + "%";
+  $("checks").innerHTML = it.map(x => `<button type="button" class="ck${x.done ? " on" : ""}" data-ck="${esc(x.code)}" role="checkbox" aria-checked="${x.done}"${x.auto ? " disabled" : ""}><span class="bx">✓</span><span class="tx"><b>${esc(x.title)}</b>${x.hint ? `<small>${esc(x.hint)}</small>` : ""}</span></button>`).join("")
+    + (n === it.length && it.length ? `<div class="ck allok">今天全部完成 👍</div>` : "");
+}
+async function loadChecks(){
+  try { const items = await App.rpc("checklist", {}); checks = {date: iso(new Date()), items}; App.cacheSet("checks", checks); renderChecks(); } catch {}
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-ck]"); if (!b || !checks) return;
+  const x = checks.items.find(i => i.code === b.dataset.ck); if (!x || x.auto) return;
+  x.done = !x.done; renderChecks(); try { navigator.vibrate && navigator.vibrate(x.done ? 30 : 10); } catch {}
+  try { await App.rpc("check_set", {code: x.code, on: x.done}); App.cacheSet("checks", checks); }
+  catch (e) { x.done = !x.done; renderChecks(); showBanner("沒存到（" + App.errMsg(e) + "），再按一次。"); }
+});
+if (checks && checks.date === iso(new Date())) renderChecks();
+
 document.addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b || !data) return;
   if (b.dataset.s) { tab = b.dataset.s; renderPlan(data); }
