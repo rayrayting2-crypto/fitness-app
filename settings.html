@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d100f"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef0ec"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d100f"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>提醒設定｜丁丁減脂</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -106,7 +106,7 @@ async function showPush(){
     denied: DENIED,
     unsupported: "這個瀏覽器不支援推播，請改用 Chrome 安裝。",
   }[st];
-  App.pushDiag().then(d => $("diag").textContent = "診斷：" + d);
+  $("diag").hidden = st === "on"; if (st !== "on") App.pushDiag().then(d => $("diag").textContent = "診斷：" + d);
 }
 const SAMSUNG = /SamsungBrowser/.test(navigator.userAgent);
 const DENIED = SAMSUNG

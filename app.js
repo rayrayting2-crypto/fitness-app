@@ -82,20 +82,33 @@ async function pushDisable() {
 /* 每次開 app 都把訂閱再報一次（換機、瀏覽器更新訂閱時自動修復） */
 pushState().then(async st => { if (st === "on" && key()) { try { const reg = await swReady, s = (await reg.pushManager.getSubscription()).toJSON(); await rpc("push_subscribe", { endpoint: s.endpoint, keys: s.keys, ua: navigator.userAgent }); } catch {} } });
 
-/* 頁首導覽 */
+/* 底部分頁列（拇指區）：看板／訓練／提醒 */
+const ICON = {
+  "index.html": '<path d="M4 13h6V4H4zm0 7h6v-5H4zm10 0h6v-9h-6zm0-16v5h6V4z"/>',
+  "train.html": '<path d="M2 10h2V8h2v8H4v-2H2zm18-2h2v2h0v4h-2v2h-2V8zM7 6h3v12H7zm7 0h3v12h-3zm-4 5h4v2h-4z"/>',
+  "settings.html": '<path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2m7-6V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/>',
+};
 function nav() {
   const here = (location.pathname.split("/").pop() || "index.html");
   const items = [["index.html", "看板"], ["train.html", "訓練"], ["settings.html", "提醒"]];
   const n = document.createElement("nav");
-  n.className = "appnav"; n.setAttribute("aria-label", "頁面");
-  n.innerHTML = items.map(([h, t]) => `<a href="${h}"${h === here ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  n.className = "tabbar"; n.setAttribute("aria-label", "頁面");
+  n.innerHTML = `<div class="tb-in">${items.map(([h, t]) => `<a href="${h}"${h === here ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[h]}</svg><span>${t}</span></a>`).join("")}</div>`;
   const st = document.createElement("style");
-  st.textContent = `.appnav{display:flex;gap:6px;max-width:560px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 0}
-.appnav a{flex:1;text-align:center;min-height:40px;display:grid;place-items:center;border-radius:999px;text-decoration:none;font:500 15px/1 "Noto Sans TC",system-ui,sans-serif;color:inherit;opacity:.7;border:1.5px solid color-mix(in srgb,currentColor 18%,transparent)}
-.appnav a[aria-current]{opacity:1;background:currentColor}.appnav a[aria-current]{color:inherit}
-.appnav a[aria-current]{background:color-mix(in srgb,currentColor 12%,transparent);border-color:currentColor}`;
+  st.textContent = `:root{--tabh:64px}
+body{padding-bottom:calc(var(--tabh) + 24px + env(safe-area-inset-bottom,0px))!important}
+.wrap{padding-top:calc(12px + env(safe-area-inset-top,0px))!important}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:0 8px env(safe-area-inset-bottom,0px)}
+.tb-in{max-width:560px;margin:0 auto;height:var(--tabh);display:grid;grid-template-columns:repeat(3,1fr)}
+.tabbar a{display:grid;justify-items:center;align-content:center;gap:2px;text-decoration:none;color:var(--muted);font:500 12px/1.2 "Noto Sans TC",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.tabbar svg{width:26px;height:26px;fill:currentColor;padding:2px 14px;box-sizing:content-box;border-radius:999px;transition:background .15s}
+.tabbar a[aria-current]{color:var(--ink);font-weight:700}
+.tabbar a[aria-current] svg{background:var(--goSoft);color:var(--go)}
+.tabbar a:active svg{transform:scale(.92)}
+.dock{bottom:calc(var(--tabh) + env(safe-area-inset-bottom,0px))!important;padding-bottom:10px!important}
+body:has(.dock:not([hidden])){padding-bottom:calc(var(--tabh) + 170px + env(safe-area-inset-bottom,0px))!important}`;
   document.head.appendChild(st);
-  document.body.prepend(n);
+  document.body.appendChild(n);
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", nav); else nav();
 

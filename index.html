@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d100f"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef0ec"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d100f"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>丁丁訓練儀表板</title>
 <meta name="claude:search" content="個人減脂儀表板。一頁看今天的訓練、減脂目標進度與階段、今天的飲食熱量與營養素、體重與體脂趨勢、睡眠時數與入睡時間、每日步數與夜間心率血氧、各動作加重提示與每週訓練量。手機優先的卡片版面，資料即時讀取資料庫。">
@@ -108,6 +108,12 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
 .btn:disabled{opacity:.5}
 .status{font-size:14px;color:var(--muted);min-height:1.2em}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.glance{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.glance a{display:grid;gap:2px;padding:10px 10px 8px;border-radius:14px;background:color-mix(in srgb,currentColor 9%,transparent);text-decoration:none;color:inherit}
+.glance b{font-family:"Barlow Condensed","Noto Sans TC",sans-serif;font-size:28px;line-height:1;font-weight:700}
+.glance b small{font-size:14px;font-weight:600;margin-left:2px;opacity:.75}
+.glance span{font-size:12px;opacity:.75}
+.glance .warn b{color:#ff8a6b}
 </style>
 </head>
 <body>
@@ -120,6 +126,7 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
     <div class="t" id="todayTitle">—</div>
     <a class="go" id="goTrain" href="train.html">開始訓練 →</a>
     <div class="week" id="week" aria-label="本週訓練"></div>
+    <div class="glance" id="glance"></div>
   </section>
 
   <section class="card" aria-labelledby="h-goal">
@@ -248,14 +255,29 @@ function barChart(el, o){
 
 /* ---------- 各卡片 ---------- */
 function renderToday(d){
-  const t = day(d.today), dow = t.getDay(), sch = SCHEDULE[dow];
-  $("todayDate").textContent = `${md(d.today)} 週${"日一二三四五六"[dow]}`;
-  $("todayTitle").textContent = sch.t;
-  $("goTrain").textContent = sch.s ? "開始訓練 →" : dow === 1 ? "記錄羽球 →" : "打開訓練記錄 →";
+  const t = day(d.today), dow = t.getDay();
+  /* 重訓照 A→B→C 輪替（跟訓練頁同一套規則），週一羽球、週五到週日休息 */
+  const doneMap = new Map((d.week_days || []).map(x => [x.d, x.s]));
+  const ROT = ["A", "B", "C"], nextOf = s => ROT[(ROT.indexOf(s) + 1) % 3];
+  const plan = {}; let nx = (d.rot && d.rot.next) || (SCHEDULE[dow] && SCHEDULE[dow].s) || "A";
   const mon = new Date(t); mon.setDate(t.getDate() - ((dow + 6) % 7));
-  const done = new Set((d.week_days || []).map(x => x.d));
-  $("week").innerHTML = "一二三四五六日".split("").map((n, i) => { const dt = new Date(mon); dt.setDate(mon.getDate() + i); const s = SCHEDULE[(i + 1) % 7], id = iso(dt);
-    return `<div class="day"><span class="dot${done.has(id) ? " done" : ""}${id === d.today ? " now" : ""}">${done.has(id) ? "✓" : (s.s || s.k || "")}</span>${n}</div>`; }).join("");
+  for (let i = 0; i < 7; i++) { const dt = new Date(mon); dt.setDate(mon.getDate() + i); const id = iso(dt), wd = (i + 1) % 7;
+    if (id < d.today) continue;
+    if (doneMap.has(id)) { plan[id] = doneMap.get(id); continue; }
+    if (wd === 1) plan[id] = "羽"; else if (wd >= 2 && wd <= 4) { plan[id] = nx; nx = nextOf(nx); } }
+  const todayS = doneMap.get(d.today) || plan[d.today];
+  const sch = todayS === "羽" ? {t:"羽球", k:"羽"} : SN[todayS] ? {t:SN[todayS], s:todayS} : SCHEDULE[dow];
+  $("todayDate").textContent = `${md(d.today)} 週${"日一二三四五六"[dow]}`;
+  $("todayTitle").textContent = sch.t + (doneMap.has(d.today) ? " ✓ 練完了" : "");
+  $("goTrain").textContent = doneMap.has(d.today) ? "看今天的紀錄 →" : sch.s ? "開始訓練 →" : dow === 1 ? "記錄羽球 →" : "打開訓練記錄 →";
+  $("week").innerHTML = "一二三四五六日".split("").map((n, i) => { const dt = new Date(mon); dt.setDate(mon.getDate() + i); const id = iso(dt), dn = doneMap.has(id);
+    return `<div class="day"><span class="dot${dn ? " done" : ""}${id === d.today ? " now" : ""}">${dn ? "✓" : (plan[id] || "")}</span>${n}</div>`; }).join("");
+  /* 一眼看懂：今天還能吃、蛋白質還差、昨晚睡多久（點了跳到該區） */
+  const g = d.goal || {}, rem = g.remaining || {}, sl = (d.sleep || []).find(x => x.d === d.today);
+  const tile = (href, v, u, lbl, warn) => `<a href="${href}"${warn ? ' class="warn"' : ""}><b>${v}<small>${u}</small></b><span>${lbl}</span></a>`;
+  $("glance").innerHTML = (rem.kcal != null ? tile("#h-diet", Math.round(Math.abs(rem.kcal)), "kcal", rem.kcal >= 0 ? "今天還能吃" : "今天超過", rem.kcal < 0) : "")
+    + (rem.protein_g != null ? tile("#h-diet", Math.round(Math.max(0, rem.protein_g)), "g", rem.protein_g > 0 ? "蛋白質還差" : "蛋白質達標") : "")
+    + (sl ? tile("#h-sleep", (+sl.h).toFixed(1), "時", `昨晚 ${sl.bed} 睡`, sl.h < 6) : tile("#h-sleep", "—", "", "昨晚沒資料", true));
   if (!tab) tab = sch.s || "A";
 }
 function curWeight(w){ const l = w.length ? w[w.length - 1] : null; return l ? {v: +(l.a ?? l.w), d: l.d, raw: +l.w, f: l.f} : null; }
@@ -406,7 +428,7 @@ function render(d){
 }
 
 async function load(refresh){
-  try { const [dd0, dd1] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14])]); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
+  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
   catch (e) { showBanner(errMsg(e)); $("updated").textContent = "未連線"; }
 }
 document.addEventListener("click", ev => {
