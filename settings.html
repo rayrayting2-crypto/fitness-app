@@ -121,6 +121,7 @@ $("pBtn").onclick = async () => {
       const r = await App.pushEnable(s => pmsg(s));
       if (r === "on") { pmsg("✅ 通知已開啟，送一則測試給你，幾秒內會跳出來。"); await App.rpc("push_test"); }
       else if (r === "denied") pmsg(DENIED, true);
+      else if (r === "timeout") pmsg("瀏覽器一直沒有跳出詢問視窗。" + (SAMSUNG ? "Samsung 網際網路會把詢問藏起來，建議改用 Chrome 打開專屬連結重新安裝。" : "長按主畫面圖示 → 應用程式資訊 → 通知 → 打開，再回來按一次。"), true);
       else pmsg("沒有跳出詢問視窗（或被關掉了）。" + (SAMSUNG ? "Samsung 網際網路常會擋：" + DENIED : "再按一次試試；還是沒有，長按主畫面圖示 → 應用程式資訊 → 通知 → 打開。"), true);
     }
   } catch (e) { pmsg("出錯了：" + (e && e.code ? App.errMsg(e) : (e && e.message) || String(e)) + "。把這段畫面截圖給 Claude。", true); }

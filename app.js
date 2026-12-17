@@ -63,7 +63,7 @@ async function pushEnable(onStep) {
   const step = s => { try { onStep && onStep(s); } catch {} };
   step("詢問通知權限…");
   let p = Notification.permission;
-  if (p !== "granted") p = await new Promise(res => { const r = Notification.requestPermission(res); if (r && r.then) r.then(res); });
+  if (p !== "granted") p = await withTimeout(new Promise(res => { const r = Notification.requestPermission(res); if (r && r.then) r.then(res); }), 15000, "通知權限詢問").catch(() => "timeout");
   if (p !== "granted") return p;
   step("向手機登記推播…");
   const reg = await regReady();
