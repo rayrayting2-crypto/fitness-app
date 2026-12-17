@@ -132,6 +132,7 @@ label.fl input,label.fl select{font-size:16px;min-height:44px;border:1px solid v
 .mx.off{opacity:.5}
 footer{text-align:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.watchq .shl{display:block;margin-top:6px;font-weight:500;font-size:14px;color:inherit;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -300,7 +301,7 @@ function render(){
   const rstep = sec ? 5 : 1, wstep = +e.inc || 2.5;
   const noneYet = !ex.some(x => (x.today || []).length), watchAsk = noneYet && !wl && !ls.get("wl_watch_" + state.date, false);
   $("main").innerHTML = (wl ? `<div class="banner">${wl}</div>` : "") +
-    (watchAsk ? `<div class="watchq"><span>⌚ 開始前：手錶上按「運動 → 重訓 → 開始」，練完再按結束</span><button type="button" data-act="watchok">開好了</button></div>` : "") +
+    (watchAsk ? `<div class="watchq"><span>⌚ 開始前：手錶上按「運動 → 重訓 → 開始」，練完再按結束<a class="shl" href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.sec.android.app.shealth;end">或打開手機的 Samsung Health →</a></span><button type="button" data-act="watchok">開好了</button></div>` : "") +
     `<nav class="chips" aria-label="今天的動作">${ex.map(x => { const q2 = plan(x), d2 = isDone(x); return `<button type="button" class="chip${x.id === cur ? " on" : ""}${d2 ? " done" : ""}" data-go="${x.id}"><b>${esc(x.name)}</b><span>${q2.done}/${q2.rows.length}${d2 ? " ✓" : ""}</span></button>`; }).join("")}</nav>` +
     `<section class="focus" aria-label="${esc(e.name)}">
       <div class="fh"><h2>${esc(e.name)}</h2><span class="tgt">${e.sets ?? "—"} × ${e.lo ?? ""}${e.hi ? "–" + e.hi : ""}${sec ? " 秒" : " 下"}</span></div>
