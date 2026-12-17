@@ -132,6 +132,13 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
 .rvx .nm{font-weight:600}.rvx .st{grid-column:2;font-family:"Barlow Condensed","Noto Sans TC",sans-serif;font-size:17px;color:var(--muted)}
 .rvx .nt{grid-column:2;font-size:13px;background:var(--soft,#f4f6f2);border-radius:8px;padding:4px 8px;white-space:pre-line}
 .rvx .ad{display:inline-block;margin-left:6px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--goSoft,#dff3e7);color:var(--go)}
+.coach{font-size:15px;line-height:1.7}
+.coach .sum{margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--goSoft,#dff3e7);font-weight:600}
+.coach h3{margin:16px 0 4px;font-size:16px}
+.coach p{margin:4px 0}
+.coach ul,.coach ol{margin:4px 0;padding-left:1.3em}.coach li+li{margin-top:6px}
+.coach b{font-weight:700}
+.rvd{margin-top:10px;border-top:1px solid var(--line)}.rvd summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted);font-size:14px}
 </style>
 </head>
 <body>
@@ -154,7 +161,7 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
   </section>
 
   <section class="card" aria-labelledby="h-review" id="review" hidden>
-    <h2 id="h-review"><span>昨天的訓練分析</span><span id="reviewDay"></span></h2>
+    <h2 id="h-review"><span>昨天的教練分析</span><span id="reviewDay"></span></h2>
     <div id="reviewBody"></div>
   </section>
 
@@ -460,15 +467,31 @@ async function load(refresh){
   try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; loadChecks(); loadReview(); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
   catch (e) { showBanner(errMsg(e)); $("updated").textContent = "未連線"; }
 }
+/* 教練分析用的簡易 Markdown：## 標題、- 清單、1. 清單、**粗體** */
+function mdLite(src){
+  const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  let h = "", list = null;
+  const close = () => { if (list) { h += `</${list}>`; list = null; } };
+  for (const line of String(src || "").split("\n")) {
+    let m;
+    if ((m = /^##\s+(.*)/.exec(line))) { close(); h += `<h3>${inl(m[1])}</h3>`; }
+    else if ((m = /^\s*[-•]\s+(.*)/.exec(line))) { if (list !== "ul") { close(); h += "<ul>"; list = "ul"; } h += `<li>${inl(m[1])}</li>`; }
+    else if ((m = /^\s*\d+[.、]\s*(.*)/.exec(line))) { if (list !== "ol") { close(); h += "<ol>"; list = "ol"; } h += `<li>${inl(m[1])}</li>`; }
+    else if (line.trim()) { close(); h += `<p>${inl(line)}</p>`; }
+    else close();
+  }
+  close(); return h;
+}
 /* 昨天的訓練分析（沒練就不顯示） */
 async function loadReview(){
   const y = new Date(); y.setDate(y.getDate() - 1); const yd = iso(y);
-  let r; try { r = await App.rpc("workout_day_review", [yd]); } catch { return; }
-  $("review").hidden = !r; if (!r) return;
+  let r, cn; try { [r, cn] = await Promise.all([App.rpc("workout_day_review", [yd]), App.rpc("coach_note", {date: yd}).catch(() => null)]); } catch { return; }
+  $("review").hidden = !r && !cn; if (!r && !cn) return;
+  if (!r) r = {sets: 0, planned: 0, exercises: [], title: ""};
   const pct = r.prev_volume > 0 ? Math.round((r.volume / r.prev_volume - 1) * 100) : null;
   const ST = {up:["▲","up","進步"], down:["▼","dn","比上次少"], same:["＝","eq","持平"], first:["新","nw","第一次"]};
   $("reviewDay").textContent = `${md(yd)}｜${r.title}`;
-  $("reviewBody").innerHTML = `<div class="rvk"><span><b>${r.sets}</b>/ ${r.planned} 組</span>`
+  const nums = `<div class="rvk"><span><b>${r.sets}</b>/ ${r.planned} 組</span>`
     + (pct != null ? `<span class="${pct >= 0 ? "up" : "dn"}"><b>${pct >= 0 ? "+" : ""}${pct}%</b>總量（對上次 ${esc(r.title)}）</span>` : "")
     + (r.watch ? `<span><b>${r.watch.min ?? "—"}</b>分・平均心率 ${r.watch.avg_hr ?? "—"}・${r.watch.kcal ?? "—"} kcal</span>` : r.minutes ? `<span><b>${r.minutes}</b>分鐘（記錄時間）</span>` : "")
     + `</div>`
@@ -478,6 +501,9 @@ async function loadReview(){
     + (r.skipped && r.skipped.length ? `<div class="rvx"><i class="eq">–</i><span class="nm">跳過：${esc(r.skipped.join("、"))}</span></div>` : "")
     + (r.session_note ? `<div class="rvx"><i class="eq">✎</i><span class="nt" style="grid-column:2">${esc(r.session_note)}</span></div>` : "")
     + `<div class="meta" style="margin-top:6px">▲▼ 用每個動作最好那組的估算最大重量（e1RM）跟上次比；秒數動作比總秒數。</div>`;
+  $("reviewBody").innerHTML = cn
+    ? `<div class="coach">${cn.summary ? `<p class="sum">${esc(cn.summary)}</p>` : ""}${mdLite(cn.body)}</div><details class="rvd"><summary>數字明細</summary>${nums}</details>`
+    : nums;
   if (location.hash === "#review") $("review").scrollIntoView({block: "start"});
 }
 
