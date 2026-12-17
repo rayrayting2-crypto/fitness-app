@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d100f"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>丁丁訓練記錄</title>
+<meta name="claude:search" content="手機單手操作的重訓記錄器。一次顯示一個動作，大字顯示上次與建議重量，用加減鍵調整重量與次數，拇指按大按鈕完成一組，接著自動開始組間休息倒數。可切換課表、補登日期、編輯動作清單。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 健身房裡單手拿手機用的工具：字大、按鈕大、只顯示現在要做的事
+   IDEA: 牆上的訓練白板 + 計時器：上面寫著這個動作上次的數字，下面一顆大按鈕打勾
+   PICTURE: 「現在這個動作」的大卡片：重量與次數的大數字和加減鍵、每組的圓點
+   COLOUR and TYPE: 馬克筆黑 / 粉筆白 / 打勾綠 / 倒數橘紅；數字 Barlow Condensed，中文 Noto Sans TC
+   LAYOUT: 頂部進度 → 動作切換列 → 焦點卡 → 今天全部清單；底部固定拇指區（休息計時＋完成鍵） */
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef0ec,#0d100f);--card:light-dark(#ffffff,#171b1a);--ink:light-dark(#121614,#f1f4f1);
+  --muted:light-dark(#5b6560,#97a39d);--line:light-dark(#d6dbd5,#2a312e);--soft:light-dark(#f4f6f2,#1f2422);
+  --go:light-dark(#0f8a4b,#3fd185);--goSoft:light-dark(#dff3e7,#143222);--goInk:light-dark(#ffffff,#06170e);
+  --hot:light-dark(#e2452b,#ff6a4d);--info:light-dark(#1d4fd6,#86a6ff);--infoSoft:light-dark(#e5ebfc,#1b2442);
+  --num:"Barlow Condensed","Noto Sans TC",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,-apple-system,sans-serif;overflow-x:clip;
+  padding-bottom:calc(150px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:12px max(14px,env(safe-area-inset-right,0px)) 16px max(14px,env(safe-area-inset-left,0px));display:grid;gap:12px}
+.head{display:grid;gap:6px}
+.head .r1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1{margin:0;font-size:30px;line-height:1.05;text-wrap:balance}
+.meta{color:var(--muted);font-size:14px}
+#count{font-family:var(--num);font-size:20px;color:var(--ink);white-space:nowrap}
+.prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--go);transition:width .3s}
+details.opt summary{list-style:none;color:var(--muted);font-size:14px;min-height:40px;display:flex;align-items:center;gap:6px;cursor:pointer}
+details.opt summary::-webkit-details-marker{display:none}
+details.opt[open] summary{color:var(--ink)}
+.opts{display:grid;gap:8px;padding-top:4px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+input[type=date]{font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 10px;min-height:44px;justify-self:start}
+.banner{background:var(--infoSoft);border-radius:12px;padding:10px 14px;font-size:15px}
+.banner.err{background:light-dark(#fde6e2,#3a1712)}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;scroll-snap-align:start;min-height:48px;max-width:170px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);text-align:left;display:grid;line-height:1.25}
+.chip b{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip span{font-family:var(--num);font-size:15px;color:var(--muted)}
+.chip.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.chip.done{background:var(--goSoft);border-color:var(--go)}.chip.done span{color:var(--go)}
+.focus{background:var(--card);border-radius:20px;padding:16px;display:grid;gap:12px;border:1px solid var(--line)}
+.focus h2{margin:0;font-size:24px;line-height:1.2}
+.tgt{font-family:var(--num);font-size:20px;color:var(--muted);white-space:nowrap}
+.fh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.last{font-size:15px;color:var(--muted);display:grid;gap:6px;justify-items:start}
+.last b{color:var(--ink);font-weight:500;font-family:var(--num);font-size:19px;letter-spacing:.02em}
+.pill{display:inline-block;font-size:14px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--goSoft);color:var(--go)}
+.pill.hold{background:var(--infoSoft);color:var(--info)}
+.how{font-size:14px;color:var(--muted)}
+.how summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.hw h4{margin:12px 0 4px;font-size:13px;color:var(--muted);font-weight:600}.hw h4:first-child{margin-top:4px}
+.hw p,.hw ol,.hw ul{margin:0;color:var(--ink);font-size:15px;line-height:1.6}.hw ol,.hw ul{padding-left:1.3em}.hw li+li{margin-top:2px}
+.vid{display:flex;flex-direction:column;justify-content:center;min-height:52px;margin:14px 0 4px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--soft);text-decoration:none;color:var(--ink);font-weight:600}.vid small{font-weight:400;color:var(--muted);font-size:13px}
+.awake{font-size:12px;color:var(--go)}
+.steppers{display:grid;grid-template-columns:1fr 1fr;gap:10px}.steppers.uni .st:first-child{grid-column:1/-1}
+.st{background:var(--soft);border-radius:16px;padding:10px 8px 8px;display:grid;gap:4px;justify-items:center}
+.st label{font-size:13px;color:var(--muted)}
+.st .v{display:flex;align-items:baseline;justify-content:center;gap:2px;width:100%}
+.st input{width:100%;max-width:130px;border:0;background:transparent;text-align:center;font-family:var(--num);font-size:56px;font-weight:700;line-height:1;padding:0}
+.st input::placeholder{color:var(--muted);font-size:32px}
+.st input:focus{outline:none;background:var(--card);border-radius:8px}
+.st .u{font-size:14px;color:var(--muted)}
+.st .pm{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+.st .pm button{min-height:54px;border-radius:12px;border:0;background:var(--card);font-size:28px;font-weight:700;line-height:1;box-shadow:0 1px 0 var(--line)}
+.st .pm button:active{transform:scale(.96)}
+.dots{display:flex;gap:8px;flex-wrap:wrap}
+.dot{min-width:64px;min-height:54px;border-radius:14px;border:2px dashed var(--line);background:transparent;display:grid;place-items:center;line-height:1.15;padding:4px 8px}
+.dot small{font-size:12px;color:var(--muted)}
+.dot em{font-style:normal;font-family:var(--num);font-size:18px;font-weight:600}
+.dot.done{border:2px solid var(--go);background:var(--goSoft)}.dot.done small{color:var(--go)}
+.dot.cur{border:2px solid var(--ink)}
+.dot.add{color:var(--muted);font-size:22px}
+.watchq{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:light-dark(#fff4d6,#3a2f10);color:var(--ink);font-size:15px;font-weight:600}
+.watchq button{flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);font-size:15px;font-weight:700}
+.sw{width:100%;min-height:56px;margin-top:10px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink);font-size:18px;font-weight:700}
+.sw.on{background:var(--ink);color:var(--bg)}
+.dot.skip{border:2px dashed var(--muted);opacity:.7}.dot.skip em{font-size:14px;color:var(--muted)}
+.plt{margin-top:8px;font-size:14px;color:var(--muted);text-align:center}
+.lnote{font-size:14px;color:var(--ink);background:var(--soft);border-radius:8px;padding:4px 8px}
+.skips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sbtn{min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
+.snote{padding:4px 16px 16px}
+.nlbl{display:block;margin-top:14px;font-size:13px;color:var(--muted)}
+.note{width:100%;margin-top:4px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:16px/1.5 inherit;resize:vertical}
+.note.saved{border-color:var(--go)}
+.note:focus{outline:2px solid var(--ink);outline-offset:1px}
+.editbar{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px;color:var(--info)}
+.link{border:0;background:none;color:var(--hot);min-height:44px;padding:0 4px;font-size:15px}
+.list{background:var(--card);border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.list h3{margin:0;padding:12px 14px 6px;font-size:14px;color:var(--muted);font-weight:500}
+.li{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;min-height:54px}
+.li .nm{font-weight:500}
+.li .sm{font-family:var(--num);font-size:17px;color:var(--muted);text-align:right}
+.li.done .sm{color:var(--go)}
+.li.on{background:var(--soft)}
+.empty{color:var(--muted)}
+.btn{min-height:48px;border:0;border-radius:12px;padding:0 18px;background:var(--ink);color:var(--card);font-weight:500}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);
+  padding:8px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.dock .in{max-width:560px;margin:0 auto;display:grid;gap:8px}
+.timer{display:flex;align-items:center;gap:8px;min-height:44px}
+.clock{font-family:var(--num);font-size:36px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;min-width:74px}
+.timer .lbl{flex:1;font-size:13px;color:var(--muted);line-height:1.3}
+.timer button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 10px;font-size:15px}
+.timer.run .clock{color:var(--hot)}.timer.end .clock{color:var(--go)}
+.tbar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:-4px}.tbar i{display:block;height:100%;width:0;background:var(--hot)}
+.big{width:100%;min-height:64px;border:0;border-radius:18px;background:var(--go);color:var(--goInk);font-size:22px;font-weight:700;letter-spacing:.02em}
+.big:active{transform:translateY(1px)}
+.big.edit{background:var(--info);color:#fff}
+.big:disabled{opacity:.5}
+.pend{font-size:14px;color:var(--hot)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+label.fl{display:grid;gap:2px;font-size:13px;color:var(--muted)}
+label.fl input,label.fl select{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:8px}
+.card h2{margin:0;font-size:18px}
+.mx{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.mx.off{opacity:.5}
+footer{text-align:center}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="r1"><h1 id="title">訓練記錄</h1><span id="count"></span></div>
+    <div class="meta" id="sub">讀取資料庫中…</div>
+    <div class="prog" aria-hidden="true"><i id="progbar"></i></div>
+    <details class="opt" id="opt"><summary>⇄ 換課表或補登其他日期</summary>
+      <div class="opts"><div class="seg" id="seg" role="group" aria-label="選擇課表"></div>
+      <input type="date" id="date" aria-label="訓練日期"></div>
+    </details>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+  <div class="pend" id="pend" hidden></div>
+  <main id="main" style="display:grid;gap:12px"></main>
+  <footer><button class="btn ghost" id="manageBtn" type="button">動作清單設定</button></footer>
+</div>
+
+<div class="dock" id="dock">
+  <div class="in">
+    <div class="timer" id="timer">
+      <div class="clock" id="clock">休息</div>
+      <div class="lbl"><span id="tlbl">完成一組後自動倒數</span><br><span class="awake" id="awake" hidden>螢幕保持常亮</span></div>
+      <button type="button" id="tPlus">+15</button>
+      <button type="button" id="tRest" aria-label="切換預設休息秒數">90s</button>
+      <button type="button" id="tStop">結束休息</button>
+    </div>
+    <div class="tbar"><i id="tbar"></i></div>
+    <button class="big" id="doBtn" type="button" hidden>完成這組 ✓</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+{
+const PROJECT = "zakxgmsosxpnktwxpqyl", SERVER = "Supabase";
+const NAMES = {A:"上肢 A｜推＋三頭", B:"下肢＋握力", C:"上肢 B｜拉＋二頭", "羽球":"羽球"};
+const DOW = ["日","一","二","三","四","五","六"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const q = s => s == null || s === "" ? "null" : "'" + String(s).replace(/'/g, "''") + "'";
+const num = v => (v === "" || v == null || !Number.isFinite(+v)) ? "null" : String(+v);
+const fmt = v => v == null || v === "" ? "" : String(+(+v).toFixed(2));
+const ls = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+             set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const STACK = Array.from({length:20}, (_, i) => +(5 + i * 4.5).toFixed(1)); /* 繩索配重片一邊：5、9.5、14 … 90.5 */
+const stackStep = (v, dir) => { v = +v || 0; return dir > 0 ? (STACK.find(s => s > v + .01) ?? STACK[STACK.length - 1]) : ([...STACK].reverse().find(s => s < v - .01) ?? STACK[0]); };
+const listStep = (L, v, dir) => { v = +v || 0; const a = [...L].map(Number).sort((x, y) => x - y); /* 超出清單範圍時不往回跳：比最重還重就照填的數字 ±10 */
+  if (dir > 0) return a.find(x => x > v + .01) ?? (v >= a[a.length - 1] ? v + (a[a.length - 1] - (a[a.length - 2] ?? 0)) : a[a.length - 1]);
+  return [...a].reverse().find(x => x < v - .01) ?? a[0]; };
+const hasList = ex => ex && Array.isArray(ex.wlist) && ex.wlist.length > 0;
+/* 槓片：5、10、20 各 2 片 */
+function plateTxt(ex, w){
+  if (!ex || !ex.plates || w == null || w === "") return "";
+  if (ex.plates === "stack1") { const base = STACK.find(x => Math.abs(x - +w) < .05); if (base != null) return ""; const b2 = STACK.find(x => Math.abs(x + 2.3 - +w) < .05); return b2 != null ? `插 ${fmt(b2)} 那格＋2.3 kg 圓柱` : ""; }
+  if (ex.plates === "stack2") return `兩邊插同一格，合計 ${fmt(+w * 2)} kg`;
+  w = +w; const single = ex.plates === "single", load = ex.plates === "pair20" ? w - 20 : w;
+  if (load < 0) return "比空槓還輕，至少 20 kg";
+  if (load === 0) return ex.plates === "pair20" ? "空槓（20 kg）" : "不掛槓片";
+  let left = single ? load : load / 2; const use = [], pool = single ? [20, 20, 10, 10, 5, 5] : [20, 10, 5];
+  for (const pl of pool) if (left >= pl - .01) { use.push(pl); left -= pl; }
+  if (left > .01) return "這個重量用現有槓片配不出來";
+  return (single ? "套上：" : "每邊掛：") + use.join("＋");
+}
+const localToday = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+
+let mcp = null, state = null, view = "log", chosen = null, allEx = null, cur = null, sel = null, draft = {};
+let pending = ls.get("wl_pending", []).filter(p => p && p.fn);
+
+function parseSql(r){
+  const p = r && r.payload;
+  let t = typeof p === "string" ? p : (p && (p.result ?? (Array.isArray(p.content) ? p.content.map(c => c.text || "").join("") : null)));
+  if (t != null && typeof t !== "string") return t;
+  t = t || "";
+  /* 說明句裡也有 <untrusted-data-…> 字樣：取結尾標籤前最後一個開頭標籤 */
+  const close = t.search(/<\/untrusted-data-[\w-]+>/);
+  if (close >= 0) { const open = t.lastIndexOf("<untrusted-data-", close); if (open >= 0) return JSON.parse(t.slice(t.indexOf(">", open) + 1, close).trim()); }
+  return JSON.parse(t);
+}
+const errMsg = e => App.errMsg(e);
+function banner(msg, err){ const b = $("banner"); b.hidden = !msg; b.textContent = msg || ""; b.className = "banner" + (err ? " err" : ""); }
+const call = (fn, args) => App.rpc(fn, args || []);
+
+async function load(){
+  const d = $("date").value || localToday();
+  view = "log"; $("manageBtn").textContent = "動作清單設定"; $("dock").hidden = false;
+  try {
+    state = await call("workout_today", [d, chosen && chosen !== "羽球" ? chosen : null]); banner("");
+    if (!chosen) chosen = state.dow === 1 ? "羽球" : state.session;
+    if (chosen !== "羽球" && state.session !== chosen) return load();
+    cur = null; sel = null; draft = {};
+    render();
+  } catch (e) { banner(errMsg(e), true); $("sub").textContent = "未連線"; }
+}
+
+/* 建議值：雙重進階 */
+function plan(ex){
+  const last = ex.last || [], today = ex.today || [], sec = ex.unit === "sec";
+  const reached = last.length >= (ex.sets || 1) && ex.hi != null && last.every(s => (sec ? s.s : s.r) >= ex.hi);
+  const lastW = last.length ? Math.max(...last.map(s => +s.w || 0)) : null;
+  /* 上次每組都做到上限才加重；自身體重動作（懸吊、引體）從 0 開始加 */
+  const add = reached && ex.inc && (lastW || ex.bw) ? +ex.inc : 0;
+  const nextW = add ? (hasList(ex) ? listStep(ex.wlist, lastW, 1) : ex.stack ? stackStep(lastW, 1) : (lastW || 0) + add) : null;
+  const day = ex.day || {}, ss = day.skip_sets || [];
+  const n = Math.max(ex.sets || 3, last.length, today.length ? Math.max(...today.map(s => s.n)) : 0, ex.extra || 0);
+  const rows = [];
+  for (let i = 1; i <= n; i++){
+    const t = today.find(s => s.n === i);
+    if (t) { const lr = ex.uni && !sec ? lrOf(t) : null; rows.push({n:i, w:t.w, r:sec ? t.s : (lr ? lr[0] : t.r), r2: lr ? lr[1] : t.r, logged:true}); continue; }
+    const skipped = !!day.skipped || ss.includes(i);
+    const prevToday = today.filter(s => s.n < i).sort((a,b) => b.n - a.n)[0];
+    const l = last.find(s => s.n === i) || last[last.length - 1];
+    const w = prevToday ? prevToday.w : (l ? (add ? nextW : l.w) : (ex.start ?? null));
+    const r = prevToday && !l ? (sec ? prevToday.s : prevToday.r) : add ? ex.lo : (l ? (sec ? l.s : l.r) : (ex.lo ?? null));
+    rows.push({n:i, w, r, r2: r, logged:false, skipped});
+  }
+  return {rows, reached, add, nextW, lastW, done: rows.filter(r => r.logged || r.skipped).length};
+}
+const isDone = ex => { const p = plan(ex); return p.rows.length > 0 && p.done >= p.rows.length; };
+
+function header(){
+  const d = new Date(state.date + "T00:00:00");
+  const auto = state.dow === 1 ? "羽球" : state.auto_session;
+  $("title").textContent = NAMES[chosen] || "訓練記錄";
+  $("sub").textContent = `${state.date.slice(5).replace("-","/")} 週${DOW[d.getDay()]}` + (auto && auto !== chosen ? `｜輪到的是${NAMES[auto]}` : !auto ? "｜今天排休息" : state.last_done && chosen !== "羽球" ? `｜照順序輪到 ${chosen}（上次 ${String(state.last_done.date).slice(5).replace("-","/")} 練 ${state.last_done.session}）` : "");
+  $("seg").innerHTML = ["A","B","C","羽球"].map(s => `<button type="button" data-s="${s}" aria-pressed="${s===chosen}">${s === "羽球" ? "羽球" : s + "｜" + NAMES[s].split("｜").pop()}</button>`).join("");
+  if (chosen === "羽球" || !state.exercises.length) { $("count").textContent = ""; $("progbar").style.width = "0"; return; }
+  let tot = 0, dn = 0; state.exercises.forEach(e => { const p = plan(e); tot += p.rows.length; dn += p.done; });
+  $("count").textContent = `${dn} / ${tot} 組`; $("progbar").style.width = (tot ? dn / tot * 100 : 0) + "%";
+}
+const lrOf = s => { const m = /左(\d+)\s*右(\d+)/.exec((s && s.note) || ""); return m ? [+m[1], +m[2]] : null; };
+function setTxt(x, s){ const lr = x.uni && x.unit !== "sec" ? lrOf(s) : null; if (lr) return `${s.w != null ? fmt(s.w) + "×" : ""}${lr[0]}/${lr[1]}`; return x.unit === "sec" ? `${s.w ? fmt(s.w) + "kg " : ""}${s.s ?? "—"}秒` : `${s.w != null ? fmt(s.w) + "×" : ""}${s.r ?? "—"}`; }
+const howOpen = new Set();
+function howHtml(e){
+  const g = e.guide, li = a => (Array.isArray(a) ? a : []).map(x => `<li>${esc(x)}</li>`).join("");
+  if (!g) return e.note ? `<details class="how" data-how="${e.id}"${howOpen.has(e.id) ? " open" : ""}><summary>▸ 怎麼做／怎麼記</summary>${esc(e.note)}</details>` : "";
+  const url = /^https:\/\/[^\s"'<>]+$/.test(g.video_url || "") ? g.video_url : "";
+  return `<details class="how" data-how="${e.id}"${howOpen.has(e.id) ? " open" : ""}><summary>▸ 怎麼做（架設、要點、影片）</summary><div class="hw">
+    ${g.setup ? `<h4>架設</h4><p>${esc(g.setup)}</p>` : ""}
+    ${li(g.cues) ? `<h4>要點</h4><ol>${li(g.cues)}</ol>` : ""}
+    ${li(g.mistakes) ? `<h4>常見錯誤</h4><ul>${li(g.mistakes)}</ul>` : ""}
+    ${e.note ? `<h4>怎麼記</h4><p>${esc(e.note)}</p>` : ""}
+    ${url ? `<a class="vid" href="${esc(url)}" target="_blank" rel="noopener noreferrer">▶ 看示範影片（YouTube）<small>${esc(g.video_title || "")}</small></a>` : ""}
+  </div></details>`;
+}
+document.addEventListener("toggle", ev => { const d = ev.target; if (d.dataset && d.dataset.how) { const id = +d.dataset.how; d.open ? howOpen.add(id) : howOpen.delete(id); } }, true);
+function render(){
+  header();
+  if (chosen === "羽球") return renderBadminton();
+  const ex = state.exercises;
+  if (!ex.length) {
+    $("main").innerHTML = `<div class="card"><div class="empty">這個課表還沒有動作。</div><button class="btn" type="button" data-act="manage">新增動作</button></div>`;
+    $("doBtn").hidden = true; return;
+  }
+  if (cur == null || !ex.find(e => e.id === cur)) cur = (ex.find(e => !isDone(e)) || ex[ex.length - 1]).id;
+  const e = ex.find(x => x.id === cur), p = plan(e), sec = e.unit === "sec", uni = !!e.uni && !sec;
+  if (sel == null || !p.rows.find(r => r.n === sel)) sel = (p.rows.find(r => !r.logged && !r.skipped) || {n: null}).n;
+  const row = p.rows.find(r => r.n === sel), key = e.id + ":" + sel;
+  if (row && !draft[key]) draft[key] = {w: row.w, r: row.r, r2: row.r2 ?? row.r};
+  const dv = row ? draft[key] : null, wl = watchLine("重訓");
+  const hint = !e.last ? (e.start != null ? `<span class="pill hold">建議起始 ${esc(fmt(e.start))}kg，太輕太重直接改</span>` : `<span class="pill hold">第一次記錄，填今天的重量</span>`)
+    : p.add ? `<span class="pill">上次每組都達 ${e.hi}${sec ? " 秒" : " 下"} → 今天 ${esc(fmt(p.nextW))}kg${e.stack ? "（下一格）" : ""}，${sec ? "秒數" : "次數"}從 ${e.lo} 重新追</span>`
+    : p.reached ? `<span class="pill">上次每組都達 ${e.hi}${sec ? " 秒" : " 下"}，可以自己決定加重</span>`
+    : `<span class="pill hold">同重量，試著比上次多${sec ? " 5 秒" : " 1 下"}</span>`;
+  const rstep = sec ? 5 : 1, wstep = +e.inc || 2.5;
+  const noneYet = !ex.some(x => (x.today || []).length), watchAsk = noneYet && !wl && !ls.get("wl_watch_" + state.date, false);
+  $("main").innerHTML = (wl ? `<div class="banner">${wl}</div>` : "") +
+    (watchAsk ? `<div class="watchq"><span>⌚ 開始前：手錶上按「運動 → 重訓 → 開始」，練完再按結束</span><button type="button" data-act="watchok">開好了</button></div>` : "") +
+    `<nav class="chips" aria-label="今天的動作">${ex.map(x => { const q2 = plan(x), d2 = isDone(x); return `<button type="button" class="chip${x.id === cur ? " on" : ""}${d2 ? " done" : ""}" data-go="${x.id}"><b>${esc(x.name)}</b><span>${q2.done}/${q2.rows.length}${d2 ? " ✓" : ""}</span></button>`; }).join("")}</nav>` +
+    `<section class="focus" aria-label="${esc(e.name)}">
+      <div class="fh"><h2>${esc(e.name)}</h2><span class="tgt">${e.sets ?? "—"} × ${e.lo ?? ""}${e.hi ? "–" + e.hi : ""}${sec ? " 秒" : " 下"}</span></div>
+      <div class="last">${e.last ? `<span>上次 ${esc(e.last_date.slice(5).replace("-","/"))}　<b>${esc(e.last.map(s => setTxt(e, s)).join("　"))}</b></span>` : ""}${hint}${e.last_note ? `<span class="lnote">上次備註：${esc(e.last_note)}</span>` : ""}</div>
+      ${howHtml(e)}
+      ${row ? `<div class="steppers${uni ? " uni" : ""}">
+        <div class="st"><label for="inW">${e.bw ? "加重 kg（沒加留空）" : e.plates === "stack2" ? "每邊插銷 kg" : e.stack ? "配重片 kg" : e.plates === "pair" ? "槓片合計 kg" : e.plates === "pair20" ? "總重 kg（含槓）" : e.plates === "single" ? "套上的槓片 kg" : "重量 kg"}</label><div class="v"><input id="inW" inputmode="decimal" type="number" step="0.5" min="0" max="500" value="${esc(fmt(dv.w))}" placeholder="${e.bw ? "0" : "自重"}"></div>
+          <div class="pm"><button type="button" data-step="w" data-d="${-wstep}" aria-label="減 ${wstep} 公斤">−</button><button type="button" data-step="w" data-d="${wstep}" aria-label="加 ${wstep} 公斤">＋</button></div></div>
+        <div class="st"><label for="inR">${sec ? "秒數" : uni ? "左腳／左手 次數" : "次數"}</label><div class="v"><input id="inR" inputmode="numeric" type="number" step="1" min="0" max="${sec ? 900 : 100}" value="${esc(dv.r ?? "")}"></div>
+          <div class="pm"><button type="button" data-step="r" data-d="${-rstep}" aria-label="減少">−</button><button type="button" data-step="r" data-d="${rstep}" aria-label="增加">＋</button></div></div>
+        ${uni ? `<div class="st"><label for="inR2">右腳／右手 次數</label><div class="v"><input id="inR2" inputmode="numeric" type="number" step="1" min="0" max="100" value="${esc(dv.r2 ?? "")}"></div>
+          <div class="pm"><button type="button" data-step="r2" data-d="-1" aria-label="右邊減少">−</button><button type="button" data-step="r2" data-d="1" aria-label="右邊增加">＋</button></div></div>` : ""}
+      </div>${sec ? `<button type="button" class="sw${sw && sw.ex === e.id && sw.set === sel ? " on" : ""}" id="swBtn" data-act="sw">${sw && sw.ex === e.id && sw.set === sel ? swLabel() : "▶ 開始計時（3 秒準備）"}</button>` : ""}${uni ? `<div class="plt">左右各做完再按完成，中間換邊不休息。兩邊差 2 下以上寫在備註。</div>` : ""}${e.plates ? `<div class="plt" id="plt">${esc(plateTxt(e, dv.w))}</div>` : ""}` : `<div class="empty">${e.day && e.day.skipped ? "今天跳過這個動作。" : "這個動作做完了。"}按下面的按鈕換下一個。</div>`}
+      <div class="dots" role="group" aria-label="組數">${p.rows.map(r => `<button type="button" class="dot${r.logged ? " done" : r.skipped ? " skip" : ""}${r.n === sel ? " cur" : ""}" data-set="${r.n}" aria-label="第 ${r.n} 組${r.logged ? "，已完成，點一下修改" : r.skipped ? "，已跳過" : ""}"><small>第 ${r.n} 組</small><em>${r.logged ? esc(uni ? `${r.w != null ? fmt(r.w) + "×" : ""}${r.r}/${r.r2}` : setTxt(e, sec ? {w:r.w, s:r.r} : {w:r.w, r:r.r})) : r.skipped ? "跳過" : "—"}</em></button>`).join("")}<button type="button" class="dot add" data-act="addset" aria-label="加一組">＋</button></div>
+      ${row && row.logged ? `<div class="editbar"><span>正在修改第 ${row.n} 組</span><button type="button" class="link" data-act="void">刪除這組</button></div>` : ""}
+      <div class="skips">${row && !row.logged ? `<button type="button" class="sbtn" data-act="skipset" data-on="${row.skipped ? 0 : 1}">${row.skipped ? "取消跳過第 " + row.n + " 組" : "跳過第 " + row.n + " 組"}</button>` : ""}<button type="button" class="sbtn" data-act="skipex" data-on="${e.day && e.day.skipped ? 0 : 1}">${e.day && e.day.skipped ? "取消跳過這個動作" : "跳過整個動作"}</button></div>
+      <label class="nlbl" for="exNote">備註${e.day && e.day.skipped ? "（跳過原因）" : ""}</label>
+      <textarea id="exNote" class="note" rows="2" maxlength="500" placeholder="例：左肩有點卡、換寬握、最後一組力竭">${esc((e.day && e.day.note) || "")}</textarea>
+    </section>
+    <section class="list"><h3>今天全部（點一下切換）</h3>${ex.map(x => { const q2 = plan(x), dn = x.today || []; return `<button type="button" class="li${isDone(x) ? " done" : ""}${x.id === cur ? " on" : ""}" data-go="${x.id}"><span class="nm">${esc(x.name)}</span><span class="sm">${dn.length ? esc(dn.map(s => setTxt(x, s)).join(" ")) : `${q2.done}/${q2.rows.length}${x.day && x.day.skipped ? " 跳過" : ""}`}</span></button>`; }).join("")}
+      <div class="snote"><label class="nlbl" for="sesNote">今天整體備註</label>
+      <textarea id="sesNote" class="note" rows="2" maxlength="1000" placeholder="例：昨晚睡 5 小時、精神差、下背緊">${esc(state.session_note || "")}</textarea></div></section>`;
+  const b = $("doBtn"); b.hidden = false;
+  if (!row) { const nx = ex.find(x => !isDone(x)); b.className = "big"; b.dataset.mode = nx ? "next" : "none"; b.disabled = !nx; b.textContent = nx ? `下一個：${nx.name} →` : "今天練完了，辛苦了"; }
+  else { b.disabled = false; b.dataset.mode = "log"; b.className = "big" + (row.logged ? " edit" : ""); b.textContent = row.logged ? `更新第 ${row.n} 組` : `完成第 ${row.n} 組 ✓`; }
+  const on = document.querySelector(".chip.on"); if (on) on.scrollIntoView({block:"nearest", inline:"center"});
+}
+function watchLine(kind){
+  const w = (state.watch || []).filter(x => !kind || x.kind === kind);
+  return w.map(x => `⌚ ${esc(x.kind)} ${esc(x.start)}–${esc(x.end)}，${esc(Math.round(x.min))} 分鐘` + (x.avg_hr ? `，平均心率 ${esc(x.avg_hr)}／最高 ${esc(x.max_hr)}` : "") + (x.kcal ? `，${esc(x.kcal)} 大卡` : "")).join("<br>");
+}
+function renderBadminton(){
+  const b = state.badminton && state.badminton[0], wl = watchLine("羽球");
+  if (draft.bmin == null) draft.bmin = b ? b.min : 90;
+  $("main").innerHTML = `<section class="focus">
+    <div class="fh"><h2>羽球</h2><span class="tgt">${b ? "已記錄 " + esc(b.min) + " 分" : ""}</span></div>
+    <div class="last">${wl || "手錶開「羽球」運動記錄的話，時間、心率、熱量同步後會自動出現在這裡，不用手動填。"}</div>
+    ${wl ? "" : `<div class="steppers" style="grid-template-columns:1fr"><div class="st"><label for="bmin">沒開錶才填：打了幾分鐘</label><div class="v"><input id="bmin" inputmode="numeric" type="number" min="0" max="600" value="${esc(draft.bmin)}"><span class="u">分鐘</span></div>
+      <div class="pm"><button type="button" data-bstep="-15">−15</button><button type="button" data-bstep="15">＋15</button></div></div></div>`}
+  </section>`;
+  const btn = $("doBtn"); btn.hidden = !!wl; btn.disabled = false; btn.className = "big"; btn.dataset.mode = "bad"; btn.textContent = b ? "更新羽球時間" : "記錄羽球 ✓";
+}
+
+async function write(fn, args){
+  const query = {fn, args};
+  try { await call(fn, args); return true; }
+  catch (e) {
+    if (e && (e.retryable || !e.code || e.code === "server_unavailable")) { pending.push(query); ls.set("wl_pending", pending); showPending(); return "queued"; }
+    banner(errMsg(e), true); return false;
+  }
+}
+function showPending(){ const p = $("pend"); p.hidden = !pending.length; p.innerHTML = pending.length ? `${pending.length} 筆還沒上傳（網路不穩）。<button class="btn ghost" type="button" data-act="flush">重新上傳</button>` : ""; }
+async function flush(){
+  while (pending.length) { try { await call(pending[0].fn, pending[0].args); pending.shift(); ls.set("wl_pending", pending); } catch (e) { banner(errMsg(e), true); break; } }
+  showPending(); if (!pending.length) load();
+}
+function readInputs(){ const k = cur + ":" + sel, w = $("inW"), r = $("inR"), r2 = $("inR2"); if (w && r) draft[k] = {w: w.value === "" ? null : +w.value, r: r.value === "" ? null : +r.value, r2: r2 ? (r2.value === "" ? null : +r2.value) : null}; return draft[k]; }
+async function logSet(){
+  if (sw && sw.ex === cur && sw.set === sel) swToggle();
+  const ex = state.exercises.find(e => e.id === cur), sec = ex.unit === "sec", n = sel, v = readInputs();
+  if (!v || v.r == null || v.r < 0) { $("inR") && $("inR").focus(); return; }
+  if (v.w != null && (v.w < 0 || v.w > 500)) { $("inW").focus(); return; }
+  const uni = !!ex.uni && !sec;
+  if (uni && (v.r2 == null || v.r2 < 0)) { $("inR2") && $("inR2").focus(); return; }
+  const reps = uni ? Math.min(v.r, v.r2) : v.r, snote = uni ? `左${v.r} 右${v.r2}` : null;
+  const btn = $("doBtn"); btn.disabled = true;
+  const ok = await write("workout_log_set", [state.date, chosen, ex.id, n, v.w ?? null, sec ? null : reps, sec ? v.r : null, snote]);
+  btn.disabled = false;
+  if (!ok) return;
+  if (ex.day && (ex.day.skip_sets || []).includes(n)) { await write("workout_skip", [state.date, ex.id, n, false]); ex.day.skip_sets = ex.day.skip_sets.filter(x => x !== n); }
+  const was = (ex.today || []).some(s => s.n === n);
+  ex.today = (ex.today || []).filter(s => s.n !== n).concat([{n, w: v.w, r: sec ? null : reps, s: sec ? v.r : null, note: snote}]).sort((a,b) => a.n - b.n);
+  delete draft[cur + ":" + n]; sel = null;
+  const fin = isDone(ex), nx = state.exercises.find(x => !isDone(x));
+  if (fin && nx) cur = nx.id;
+  render();
+  if (!was) startRest(ls.get("wl_rest", 90), fin ? (nx ? `下一個：${nx.name}` : "今天的動作都做完了") : `${ex.name} 第 ${n + 1} 組`);
+  try { navigator.vibrate && navigator.vibrate(40); } catch {}
+}
+function pltUpd(){ const el = $("plt"), ex = state && state.exercises.find(e => e.id === cur); if (el && ex) el.textContent = plateTxt(ex, $("inW") ? $("inW").value : null); }
+function exDay(ex){ ex.day = ex.day || {note: null, skipped: false, skip_sets: []}; ex.day.skip_sets = ex.day.skip_sets || []; return ex.day; }
+async function saveNote(id, text){
+  const v = String(text || "").trim(), ok = await write("workout_note", [state.date, id, v || null]);
+  if (!ok) return;
+  if (id === 0) state.session_note = v || null; else { const ex = state.exercises.find(e => e.id === id); if (ex) exDay(ex).note = v || null; }
+  const t = $(id === 0 ? "sesNote" : "exNote"); if (t) { t.classList.add("saved"); setTimeout(() => t.classList.remove("saved"), 1200); }
+}
+async function skipSet(on){
+  const ex = state.exercises.find(e => e.id === cur), n = sel; if (!ex || n == null) return;
+  const nt = $("exNote"); if (nt && nt.value.trim() !== ((ex.day && ex.day.note) || "")) await saveNote(ex.id, nt.value);
+  const ok = await write("workout_skip", [state.date, ex.id, n, on]); if (!ok) return;
+  const d = exDay(ex); d.skip_sets = on ? [...new Set(d.skip_sets.concat(n))].sort((a, b) => a - b) : d.skip_sets.filter(x => x !== n);
+  if (on) { sel = null; if (isDone(ex)) { const nx = state.exercises.find(x => !isDone(x)); if (nx) cur = nx.id; } }
+  render();
+}
+async function skipEx(on){
+  const ex = state.exercises.find(e => e.id === cur); if (!ex) return;
+  const nt = $("exNote"); if (nt && nt.value.trim() !== ((ex.day && ex.day.note) || "")) await saveNote(ex.id, nt.value);
+  const ok = await write("workout_skip", [state.date, ex.id, null, on]); if (!ok) return;
+  exDay(ex).skipped = on; sel = null; render();
+  if (on) { const t = $("exNote"); if (t && !t.value) t.focus(); }
+}
+/* 計時動作的碼表：3 秒準備，到目標下限、上限各嗶一聲，停下後秒數自動填進去 */
+let sw = null;
+const swSecs = () => sw ? Math.max(0, Math.floor((Date.now() - sw.start) / 1000)) : 0;
+function swLabel(){ return Date.now() < sw.start ? `準備 ${Math.ceil((sw.start - Date.now()) / 1000)}…（點一下取消）` : `■ 停止　${Math.floor(swSecs() / 60)}:${String(swSecs() % 60).padStart(2, "0")}`; }
+function swTick(){
+  if (!sw) return;
+  const k = sw.ex + ":" + sw.set, d = draft[k] || (draft[k] = {});
+  if (Date.now() >= sw.start) d.r = swSecs();
+  if (cur === sw.ex && sel === sw.set) { const i = $("inR"); if (i && Date.now() >= sw.start) i.value = d.r; const b = $("swBtn"); if (b) b.textContent = swLabel(); }
+}
+function swToggle(){
+  if (sw) { const pre = Date.now() < sw.start; clearInterval(sw.t); (sw.tones || []).forEach(o => { try { o.stop(); } catch {} });
+    if (!pre) { swTick(); readInputs(); } sw = null; render(); return; }
+  readInputs(); ensureAudio(); keepAwake();
+  const ex = state.exercises.find(e => e.id === cur);
+  sw = {ex: cur, set: sel, start: Date.now() + 3000, tones: []};
+  try { if (actx) { const t0 = actx.currentTime, keepN = sched.length;
+    [0, 1, 2].forEach(i => tone(t0 + i, 660, .1, .2)); tone(t0 + 3, 990, .25, .35);
+    [ex && ex.lo, ex && ex.hi].forEach(v => { if (v) tone(t0 + 3 + +v, 880, .2, .35); });
+    sw.tones = sched.splice(keepN); } } catch {}
+  sw.t = setInterval(swTick, 200); render();
+}
+async function voidSet(){
+  const ex = state.exercises.find(e => e.id === cur), n = sel;
+  const ok = await write("workout_void_set", [state.date, ex.id, n]);
+  if (!ok) return;
+  ex.today = (ex.today || []).filter(s => s.n !== n); delete draft[cur + ":" + n]; render();
+}
+
+let tEnd = 0, tTotal = 0, tTick = null, actx = null, sched = [], keep = null, wlock = null;
+function ensureAudio(){ try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== "running") actx.resume(); } catch {} }
+function tone(at, f, d, v){ const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + .01); g.gain.setValueAtTime(v, at + d - .03); g.gain.linearRampToValueAtTime(0, at + d); o.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + d); sched.push(o); }
+function cancelSched(){ sched.forEach(o => { try { o.stop(); } catch {} }); sched = []; if (keep) { try { keep.stop(); } catch {} keep = null; } }
+// 倒數一開始就把「時間到」的嗶聲排進音訊時間軸，畫面被節流或切到背景時也比較有機會準時響
+function schedule(sec){
+  cancelSched(); if (!actx || sec <= 0) return;
+  try {
+    const t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 40; g.gain.value = .0005; o.connect(g); g.connect(actx.destination); o.start(); o.stop(t0 + sec + 3); keep = o;
+    if (sec > 12) tone(t0 + sec - 10, 660, .12, .15);
+    [0, .3, .6, 1.4, 1.7, 2.0].forEach(d => tone(t0 + sec + d, 880, .18, .4));
+  } catch {}
+}
+function awakeUI(){ const a = $("awake"); if (a) a.hidden = !wlock; }
+async function keepAwake(){
+  try { if (!wlock && navigator.wakeLock && document.visibilityState === "visible") { wlock = await navigator.wakeLock.request("screen"); wlock.addEventListener("release", () => { wlock = null; awakeUI(); }); } } catch { wlock = null; }
+  awakeUI();
+}
+function startRest(s, label){
+  ensureAudio(); keepAwake();
+  tTotal = s; tEnd = Date.now() + s * 1000; $("tlbl").textContent = label || ""; schedule(s);
+  $("timer").className = "timer run"; clearInterval(tTick); tTick = setInterval(tick, 250); tick();
+}
+function tick(){
+  const left = Math.max(0, Math.round((tEnd - Date.now()) / 1000));
+  $("clock").textContent = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+  $("tbar").style.width = (tTotal ? (1 - left / tTotal) * 100 : 0) + "%";
+  if (left <= 0) {
+    clearInterval(tTick); tTick = null; $("timer").className = "timer end"; $("clock").textContent = "上！";
+    if (Date.now() - tEnd < 4000) { try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {} }
+  }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { keepAwake(); if (tTick) tick(); } });
+const RESTS = [60, 90, 120, 150, 180];
+function showRest(){ $("tRest").textContent = ls.get("wl_rest", 90) + "s"; }
+$("tPlus").onclick = () => { if (tTick) { ensureAudio(); tEnd += 15000; tTotal += 15; schedule((tEnd - Date.now()) / 1000); tick(); } else startRest(15, "多休 15 秒"); };
+$("tStop").onclick = () => { cancelSched(); clearInterval(tTick); tTick = null; $("timer").className = "timer"; $("clock").textContent = "休息"; $("tlbl").textContent = "完成一組後自動倒數"; $("tbar").style.width = "0"; };
+$("tRest").onclick = () => { const c = ls.get("wl_rest", 90); ls.set("wl_rest", RESTS[(RESTS.indexOf(c) + 1) % RESTS.length]); showRest(); };
+
+async function manage(){
+  view = "manage"; $("manageBtn").textContent = "回到訓練"; $("dock").hidden = true; $("opt").open = false;
+  $("title").textContent = "動作清單設定"; $("sub").textContent = "改名、調整組數次數、停用動作。停用不會刪掉歷史紀錄。"; $("count").textContent = ""; $("progbar").style.width = "0";
+  try { allEx = await call("workout_exercises"); } catch (e) { banner(errMsg(e), true); return; }
+  const by = s => allEx.filter(e => e.session === s);
+  $("main").innerHTML = ["A","B","C"].map(s => `<section class="card"><h2>${NAMES[s]}</h2>
+      ${by(s).map(e => `<div class="mx${e.active ? "" : " off"}"><span>${esc(e.name)} <span class="meta">${esc(e.sets ?? "")}×${esc(e.lo ?? "")}–${esc(e.hi ?? "")}${e.unit === "sec" ? "秒" : ""}${e.active ? "" : "（停用）"}</span></span><button class="btn ghost" type="button" data-act="edit" data-id="${e.id}">編輯</button></div>`).join("") || `<div class="empty">還沒有動作</div>`}
+      <button class="btn ghost" type="button" data-act="new" data-s="${s}">＋ 新增動作</button></section>`).join("") + `<section class="card" id="form" hidden></section>`;
+}
+function editForm(e){
+  const f = $("form"); f.hidden = false;
+  f.innerHTML = `<h2>${e.id ? "編輯動作" : "新增動作"}</h2>
+    <form id="exf" class="grid2">
+      <label class="fl" style="grid-column:1/-1">名稱<input name="name" required maxlength="40" value="${esc(e.name ?? "")}"></label>
+      <label class="fl">課表<select name="session">${["A","B","C"].map(s => `<option value="${s}" ${s === e.session ? "selected" : ""}>${NAMES[s]}</option>`).join("")}</select></label>
+      <label class="fl">順序<input name="sort" type="number" inputmode="numeric" value="${esc(e.sort ?? "")}" placeholder="自動排最後"></label>
+      <label class="fl">組數<input name="sets" type="number" inputmode="numeric" min="1" max="10" value="${esc(e.sets ?? 3)}"></label>
+      <label class="fl">單位<select name="unit"><option value="reps" ${e.unit !== "sec" ? "selected" : ""}>次數</option><option value="sec" ${e.unit === "sec" ? "selected" : ""}>秒數</option></select></label>
+      <label class="fl">目標下限<input name="lo" type="number" inputmode="numeric" min="1" value="${esc(e.lo ?? 8)}"></label>
+      <label class="fl">目標上限<input name="hi" type="number" inputmode="numeric" min="1" value="${esc(e.hi ?? 12)}"></label>
+      <label class="fl">每次加重 kg<input name="inc" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(e.inc ?? 2.5)}"></label>
+      <label class="fl">狀態<select name="active"><option value="true" ${e.active !== false ? "selected" : ""}>使用中</option><option value="false" ${e.active === false ? "selected" : ""}>停用</option></select></label>
+      <label class="fl" style="grid-column:1/-1">備註（機台、握法）<input name="note" maxlength="120" value="${esc(e.note ?? "")}"></label>
+      <div style="grid-column:1/-1;display:flex;gap:8px"><button class="btn" type="submit">儲存</button><button class="btn ghost" type="button" data-act="cancel">取消</button></div>
+    </form>`;
+  f.scrollIntoView({behavior:"smooth", block:"start"});
+  $("exf").onsubmit = async ev => {
+    ev.preventDefault(); const v = Object.fromEntries(new FormData(ev.target));
+    if (!["A","B","C"].includes(v.session) || !["reps","sec"].includes(v.unit)) return;
+    try { const nn = x => (x === "" || x == null || !Number.isFinite(+x)) ? null : +x; await call("workout_save_exercise", [e.id ? +e.id : null, v.name.trim(), v.session, nn(v.sort), nn(v.sets), nn(v.lo), nn(v.hi), v.unit, nn(v.inc), v.active === "true", v.note || null]); banner(""); manage(); }
+    catch (err) { banner(errMsg(err), true); }
+  };
+}
+
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.s && b.closest("#seg")) { chosen = b.dataset.s; $("opt").open = false; if (chosen === "羽球") render(); else load(); return; }
+  if (b.dataset.go) { readInputs(); cur = +b.dataset.go; sel = null; render(); window.scrollTo({top:0, behavior:"smooth"}); return; }
+  if (b.dataset.set) { readInputs(); sel = +b.dataset.set; render(); return; }
+  if (b.dataset.step) { const inp = b.dataset.step === "w" ? $("inW") : b.dataset.step === "r2" ? $("inR2") : $("inR"), ex = state.exercises.find(e => e.id === cur);
+    inp.value = fmt(b.dataset.step === "w" && hasList(ex) ? listStep(ex.wlist, inp.value, +b.dataset.d) : b.dataset.step === "w" && ex && ex.stack ? stackStep(inp.value, +b.dataset.d) : Math.max(0, (+inp.value || 0) + +b.dataset.d)); readInputs(); pltUpd(); return; }
+  if (b.dataset.bstep) { const inp = $("bmin"); inp.value = Math.max(0, (+inp.value || 0) + +b.dataset.bstep); draft.bmin = +inp.value; return; }
+  const act = b.dataset.act;
+  if (act === "addset") { readInputs(); const ex = state.exercises.find(e => e.id === cur); ex.extra = plan(ex).rows.length + 1; sel = ex.extra; render(); }
+  else if (act === "void") voidSet();
+  else if (act === "watchok") { ls.set("wl_watch_" + state.date, true); render(); }
+  else if (act === "sw") swToggle();
+  else if (act === "skipset") skipSet(+b.dataset.on === 1);
+  else if (act === "skipex") skipEx(+b.dataset.on === 1);
+  else if (act === "manage") manage();
+  else if (act === "edit") editForm(allEx.find(e => e.id === +b.dataset.id));
+  else if (act === "new") editForm({session: b.dataset.s});
+  else if (act === "cancel") $("form").hidden = true;
+  else if (act === "flush") flush();
+});
+$("doBtn").onclick = () => {
+  const m = $("doBtn").dataset.mode;
+  if (m === "log") logSet();
+  else if (m === "next") { cur = (state.exercises.find(x => !isDone(x)) || {}).id; sel = null; render(); window.scrollTo({top:0}); }
+  else if (m === "bad") { const inp = $("bmin"), v = inp ? +inp.value : 0; if (!(v >= 0 && v <= 600)) return;
+    write("workout_log_badminton", [state.date, Math.round(v)]).then(ok => { if (ok) { state.badminton = v > 0 ? [{n:1, min:Math.round(v)}] : null; renderBadminton(); } }); }
+};
+document.addEventListener("change", ev => { if (ev.target.id === "exNote") saveNote(cur, ev.target.value); if (ev.target.id === "sesNote") saveNote(0, ev.target.value); });
+document.addEventListener("input", ev => { if (ev.target.id === "inW") pltUpd(); if (ev.target.id === "inW" || ev.target.id === "inR" || ev.target.id === "inR2") readInputs(); if (ev.target.id === "bmin") draft.bmin = +ev.target.value; });
+$("manageBtn").onclick = () => view === "manage" ? load() : manage();
+$("date").value = localToday();
+$("date").onchange = () => { chosen = null; $("opt").open = false; load(); };
+showRest(); showPending();
+
+(async () => {
+  if (!App.key()) { banner(App.NOKEY, true); $("sub").textContent = "未連線"; return; }
+  window.addEventListener("online", () => { if (pending.length) flush(); });
+  if (pending.length) await flush(); else load();
+})();
+}
+</script>
+</body>
+</html>
