@@ -58,6 +58,7 @@ input[type=date]{font-size:16px;border:1px solid var(--line);background:var(--ca
 .last{font-size:15px;color:var(--muted);display:grid;gap:6px;justify-items:start}
 .last b{color:var(--ink);font-weight:500;font-family:var(--num);font-size:19px;letter-spacing:.02em}
 .pill{display:inline-block;font-size:14px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--goSoft);color:var(--go)}
+.bring{margin:6px 0 2px;padding:8px 12px;border-radius:12px;background:var(--warnSoft,#fff3d6);color:var(--warn,#8a5a00);font-weight:600;font-size:15px}
 .pill.hold{background:var(--infoSoft);color:var(--info)}
 .how{font-size:14px;color:var(--muted)}
 .how summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
@@ -301,10 +302,12 @@ function render(){
   const rstep = sec ? 5 : 1, wstep = +e.inc || 2.5;
   const noneYet = !ex.some(x => (x.today || []).length), watchAsk = noneYet && !wl && !ls.get("wl_watch_" + state.date, false);
   $("main").innerHTML = (wl ? `<div class="banner">${wl}</div>` : "") +
+    (noneYet && ex.some(x => x.bring) ? `<div class="bring">🧤 今天要用：${ex.filter(x => x.bring).map(x => esc(x.name.replace(/（.*?）/g,"")) + "（" + esc(x.bring) + "）").join("、")}</div>` : "") +
     (watchAsk ? `<div class="watchq"><span>⌚ 開始前：手錶上按「運動 → 重訓 → 開始」，練完再按結束<a class="shl" href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.sec.android.app.shealth;end">或打開手機的 Samsung Health →</a></span><button type="button" data-act="watchok">開好了</button></div>` : "") +
     `<nav class="chips" aria-label="今天的動作">${ex.map(x => { const q2 = plan(x), d2 = isDone(x); return `<button type="button" class="chip${x.id === cur ? " on" : ""}${d2 ? " done" : ""}" data-go="${x.id}"><b>${esc(x.name)}</b><span>${q2.done}/${q2.rows.length}${d2 ? " ✓" : ""}</span></button>`; }).join("")}</nav>` +
     `<section class="focus" aria-label="${esc(e.name)}">
       <div class="fh"><h2>${esc(e.name)}</h2><span class="tgt">${e.sets ?? "—"} × ${e.lo ?? ""}${e.hi ? "–" + e.hi : ""}${sec ? " 秒" : " 下"}</span></div>
+      ${e.bring ? `<div class="bring">🧤 記得帶：${esc(e.bring)}</div>` : ""}
       <div class="last">${e.last ? `<span>上次 ${esc(e.last_date.slice(5).replace("-","/"))}　<b>${esc(e.last.map(s => setTxt(e, s)).join("　"))}</b></span>` : ""}${hint}${e.last_note ? `<span class="lnote">上次備註：${esc(e.last_note)}</span>` : ""}</div>
       ${howHtml(e)}
       ${row ? `<div class="steppers${uni ? " uni" : ""}">
