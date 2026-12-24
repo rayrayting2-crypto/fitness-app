@@ -12,7 +12,7 @@
    IDEA: 健身房牆上的白板：今天練什麼、離目標多遠、昨晚睡多少、今天還能吃多少
    PICTURE: 減脂目標卡的進度尺與階段時間軸、體重趨勢線與目標區間
    COLOUR and TYPE: 與訓練 app 相同：馬克筆黑 / 粉筆白 / 達標綠 / 警示橘紅 / 資訊藍；數字 Barlow Condensed
-   LAYOUT: 單欄卡片：今天 → 減脂目標 → 飲食 → 體重 → 睡眠 → 訓練 */
+   LAYOUT: 單欄卡片。攤開的只有：今天 → 清單 → 教練重點 → 體重與目標 → 今天吃的；其他每張收成一行，行尾是最重要的數字 */
 :root{color-scheme:light dark;
   --bg:light-dark(#eef0ec,#0d100f);--card:light-dark(#ffffff,#171b1a);--ink:light-dark(#121614,#f1f4f1);
   --muted:light-dark(#5b6560,#97a39d);--line:light-dark(#d9ded8,#2a312e);--soft:light-dark(#f4f6f2,#1f2422);
@@ -52,7 +52,7 @@ h1{margin:0;font-size:30px;line-height:1.05}
 .dot{width:34px;height:34px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--card) 30%,transparent);display:grid;place-items:center;font-size:13px;font-weight:500;color:var(--card)}
 .dot.done{background:var(--go);border-color:var(--go);color:var(--goInk)}
 .dot.now{border:2px solid var(--card)}
-.restrow{display:flex;gap:8px;flex-wrap:wrap}
+.restrow{display:flex;gap:8px;flex-wrap:wrap}.restrow:empty{display:none}
 .restrow button{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--card) 30%,transparent);background:transparent;font-size:14px}
 .restrow button[aria-pressed=true]{background:var(--card);color:var(--ink);border-color:var(--card)}
 /* 進度尺 */
@@ -103,7 +103,7 @@ details.dd .meals{padding:0 0 8px 12px}
 .ex .ls{grid-column:1/-1;font-family:var(--num);font-size:17px;color:var(--muted)}
 .pill{display:inline-block;font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:var(--goSoft);color:var(--go);white-space:nowrap;align-self:start}
 .pill.hold{background:var(--infoSoft);color:var(--info)}
-details.more summary{min-height:40px;display:flex;align-items:center;color:var(--muted);font-size:14px;cursor:pointer}
+details.more{border-top:1px solid var(--line);margin-bottom:-10px}details.more>summary{list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;padding-right:2px;color:var(--muted);font-size:14px;cursor:pointer}
 form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;padding-top:4px}
 label{display:grid;gap:2px;font-size:13px;color:var(--muted)}
 input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
@@ -141,6 +141,18 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
 .coach p{margin:4px 0}
 .coach ul,.coach ol{margin:4px 0;padding-left:1.3em}.coach li+li{margin-top:6px}
 .coach b{font-weight:700}
+/* 收合：整張卡收成一行（行尾是重點數字），或卡片裡的「更多」 */
+details.fold{display:block;padding:0}
+.fold>summary{list-style:none;cursor:pointer;min-height:56px;padding:8px 16px;display:grid;grid-template-columns:1fr 12px;gap:10px;align-items:center;-webkit-tap-highlight-color:transparent}
+.fold>summary::-webkit-details-marker,.more>summary::-webkit-details-marker{display:none}
+.fold>summary h2{align-items:center;color:var(--ink)}
+.fold>summary h2 span:last-child{color:var(--muted);font-size:14px;text-align:right}
+.fold>summary h2 b{font-family:var(--num);font-size:20px;font-weight:700;color:var(--ink)}
+.fold>summary h2 b.good{color:var(--go)}.fold>summary h2 b.warn{color:var(--warn)}.fold>summary h2 b.bad{color:var(--hot)}
+.fold>summary::after,.more>summary::after{content:"";width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);justify-self:center}
+.fold[open]>summary::after,.more[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.fold>.in{display:grid;gap:12px;padding:4px 16px 16px}
+.more>.in{display:grid;gap:12px;padding-top:8px}
 .rvd{margin-top:10px;border-top:1px solid var(--line)}.rvd summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted);font-size:14px}
 </style>
 </head>
@@ -166,56 +178,63 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
 
   <section class="card" aria-labelledby="h-review" id="review" hidden>
     <h2 id="h-review"><span>昨天的教練分析</span><span id="reviewDay"></span></h2>
-    <div id="reviewBody"></div>
+    <div id="reviewSum"></div>
+    <details class="more" id="reviewMore"><summary>完整分析</summary><div id="reviewBody"></div></details>
   </section>
 
   <section class="card" aria-labelledby="h-goal">
-    <h2 id="h-goal"><span>減脂目標</span><span id="goalPhase"></span></h2>
-    <div id="goal"><span class="empty">還沒有設定目標。</span></div>
+    <h2 id="h-goal"><span>體重與目標</span><span id="goalPhase"></span></h2>
+    <div class="kpis" id="weightNums"><span class="empty">還沒有體重資料。</span></div>
+    <div id="goal" hidden></div>
+    <div class="fig" id="wFig"></div>
+    <div class="legend" id="wLegend"></div>
+    <div class="banner" id="goalRec" hidden></div>
+    <details class="more"><summary>體脂、階段、長期趨勢、補登體重</summary><div class="in">
+      <div class="kpis" id="goalMore"></div>
+      <div id="phases" hidden></div>
+      <div id="longBox" hidden>
+        <div class="meta">全部紀錄（每週平均）</div>
+        <div class="fig" id="lFig"></div>
+        <div class="legend"><span><i style="background:var(--info)"></i>體重（左軸）</span><span><i style="background:var(--warn)"></i>體脂（右軸）</span><span>斷開＝超過 2 週沒量</span></div>
+      </div>
+      <form id="wForm">
+        <label for="wIn">補登今天體重 kg<input id="wIn" type="number" step="0.1" min="30" max="200" inputmode="decimal" required></label>
+        <label for="fIn">體脂 %<input id="fIn" type="number" step="0.1" min="3" max="60" inputmode="decimal"></label>
+        <button class="btn" id="wBtn" type="submit">儲存</button>
+      </form>
+      <div class="status" id="wStatus" role="status"></div>
+    </div></details>
   </section>
 
   <section class="card" aria-labelledby="h-diet">
     <h2 id="h-diet"><span>今天吃的</span><span id="dietDay"></span></h2>
     <div id="diet"><span class="empty">今天還沒有飲食紀錄。拍照傳給 Claude 就會記進來。</span></div>
+    <details class="more" id="dietMore" hidden><summary><span id="dietMoreT"></span></summary><div class="in" id="dietRest"></div></details>
   </section>
 
-  <section class="card" aria-labelledby="h-dietdays">
-    <h2 id="h-dietdays"><span>前幾天吃的</span><span>近 14 天・點一天看明細</span></h2>
-    <div id="dietDays"><span class="empty">讀取中…</span></div>
-  </section>
+  <details class="card fold">
+    <summary><h2 id="h-dietdays"><span>前幾天吃的</span><span id="dietDaysHead"></span></h2></summary>
+    <div class="in"><div id="dietTrend" hidden><div class="meta">近 14 天熱量</div><div class="fig s" id="dFig"></div></div><div id="dietDays"><span class="empty">讀取中…</span></div></div>
+  </details>
 
-  <section class="card" aria-labelledby="h-weight">
-    <h2 id="h-weight"><span>體重・體脂</span><span>HealthPlanet 自動同步</span></h2>
-    <div class="kpis" id="weightNums"><span class="empty">還沒有體重資料。</span></div>
-    <div class="tabs" id="wTabs" role="group" aria-label="體重圖範圍"><button type="button" data-r="recent" aria-pressed="true">近 4 個月</button><button type="button" data-r="long" aria-pressed="false">全部（每週平均）</button></div>
-    <div class="fig" id="wFig"></div>
-    <div class="legend" id="wLegend"></div>
-    <details class="more"><summary>▸ 手動補登今天的體重</summary>
-      <form id="wForm">
-        <label for="wIn">體重 kg<input id="wIn" type="number" step="0.1" min="30" max="200" inputmode="decimal" required></label>
-        <label for="fIn">體脂 %<input id="fIn" type="number" step="0.1" min="3" max="60" inputmode="decimal"></label>
-        <button class="btn" id="wBtn" type="submit">儲存</button>
-      </form>
-      <div class="status" id="wStatus" role="status"></div>
-    </details>
-  </section>
+  <details class="card fold">
+    <summary><h2 id="h-sleep"><span>睡眠</span><span id="sleepHead">還沒有資料</span></h2></summary>
+    <div class="in" id="sleep"><span class="empty">等手錶同步後自動出現。</span></div>
+  </details>
 
-  <section class="card" aria-labelledby="h-sleep">
-    <h2 id="h-sleep"><span>睡眠</span><span>近 7 天</span></h2>
-    <div id="sleep"><span class="empty">等手錶同步後自動出現。</span></div>
-  </section>
+  <details class="card fold">
+    <summary><h2 id="h-act"><span>每日活動</span><span id="actHead">還沒有資料</span></h2></summary>
+    <div class="in" id="act"><span class="empty">等手錶同步後自動出現。</span></div>
+  </details>
 
-  <section class="card" aria-labelledby="h-act">
-    <h2 id="h-act"><span>每日活動</span><span id="actSync">手錶自動同步</span></h2>
-    <div id="act"><span class="empty">等手錶同步後自動出現。</span></div>
-  </section>
-
-  <section class="card" aria-labelledby="h-plan">
-    <h2 id="h-plan"><span>訓練與加重提示</span></h2>
-    <div class="tabs" id="tabs" role="group" aria-label="選擇課表"></div>
-    <div id="plan"><span class="empty">動作清單還沒建立。</span></div>
-    <div id="volume"></div>
-  </section>
+  <details class="card fold">
+    <summary><h2 id="h-plan"><span>訓練與加重提示</span><span id="planHead"></span></h2></summary>
+    <div class="in">
+      <div class="tabs" id="tabs" role="group" aria-label="選擇課表"></div>
+      <div id="plan"><span class="empty">動作清單還沒建立。</span></div>
+      <div id="volume"></div>
+    </div>
+  </details>
 </div>
 
 <script src="app.js"></script>
@@ -233,7 +252,7 @@ const r0 = v => v == null ? "—" : Math.round(+v);
 const md = s => s ? s.slice(5).replace("-", "/") : "";
 const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const day = s => new Date(s + "T00:00:00");
-let mcp = null, data = null, tab = null, wRange = "recent";
+let mcp = null, data = null, tab = null;
 
 function parseSql(r){
   const p = r && r.payload;
@@ -330,20 +349,23 @@ function curWeight(w){ const l = w.length ? w[w.length - 1] : null; return l ? {
 function renderGoal(g, rv, w, phases){
   if (!g) return;
   const cw = curWeight(w), st = +g.weight.start, tg = +g.weight.target;
-  const left = cw ? cw.v - tg : null, prog = cw && st > tg ? Math.max(0, Math.min(100, (st - cw.v) / (st - tg) * 100)) : 0;
+  const prog = cw && st > tg ? Math.max(0, Math.min(100, (st - cw.v) / (st - tg) * 100)) : 0;
   const end = g.weight.end_date ? day(g.weight.end_date) : null, today = day(g.date || data.today);
   const weeks = end ? Math.max(0, Math.round((end - today) / 6048e5)) : null;
   $("goalPhase").textContent = `${PHASE[g.phase] || g.phase}｜${g.title || ""}`;
+  /* 離目標幾公斤放在 renderWeight 的大數字，這裡只畫進度尺 */
+  $("goal").hidden = false;
+  $("goal").innerHTML = `<div style="display:grid;gap:6px"><div class="ruler" aria-label="進度 ${prog.toFixed(0)}%"><i style="width:${prog.toFixed(0)}%"></i></div>
+    <div class="rl"><span>起點 ${st}</span><span>完成 ${prog.toFixed(0)}%</span><span>目標 ${tg} kg${end ? `・${md(g.weight.end_date)} 前` : ""}</span></div></div>`;
+  $("goalRec").hidden = !(rv && rv.rec);
+  if (rv && rv.rec) $("goalRec").innerHTML = `本週建議：<b>${esc(REC[rv.rec] || rv.rec)}</b>${rv.why ? "｜" + esc(rv.why) : ""}`;
+  const lf = w.filter(x => x.f != null).pop();
+  const lw = w[w.length - 1];
+  $("goalMore").innerHTML = (lw ? `<div class="kpi"><span class="n l">${f1(lw.w)}<span class="u">kg</span></span><span class="meta">最近一次（${md(lw.d)}）</span></div>` : "") + (lf ? `<div class="kpi"><span class="n l">${f1(lf.f)}<span class="u">%</span></span><span class="meta">體脂，目標 ${g.weight.target_bf}%</span></div>` : "")
+    + (weeks != null ? `<div class="kpi"><span class="n l">${weeks}<span class="u">週</span></span><span class="meta">剩餘，每週 −${g.weight.weekly_loss[0]}～${g.weight.weekly_loss[1]} kg</span></div>` : "");
   const total = phases.length ? (day(phases[phases.length - 1].end) - day(phases[0].start)) : 0;
-  let h = `<div class="kpis">
-      <div class="kpi"><span class="n xl">${left != null ? f1(Math.max(0, left)) : "—"}<span class="u">kg</span></span><span class="meta">離目標 ${tg} kg（7 日平均）</span></div>
-      <div class="kpi"><span class="n l">${weeks ?? "—"}<span class="u">週</span></span><span class="meta">到 ${md(g.weight.end_date)}，每週 −${g.weight.weekly_loss[0]}～${g.weight.weekly_loss[1]} kg</span></div>
-    </div>
-    <div class="ruler" aria-label="進度 ${prog.toFixed(0)}%"><i style="width:${prog.toFixed(0)}%"></i></div>
-    <div class="rl"><span>起點 ${st} kg</span><span>完成 ${prog.toFixed(0)}%</span><span>目標 ${tg} kg・體脂 ${g.weight.target_bf}%</span></div>`;
-  if (phases.length > 1) h += `<div class="phases">${phases.map(p => `<div class="ph ${p.phase}${p.status === "active" ? " active" : ""}" style="flex:${Math.max(2.2, (day(p.end) - day(p.start)) / Math.max(1, total) * 10).toFixed(2)}"><b></b>${esc(PHASE[p.phase] || p.phase)}<br>${md(p.start)}</div>`).join("")}</div>`;
-  if (rv && rv.rec) h += `<div class="banner">本週建議：<b>${esc(REC[rv.rec] || rv.rec)}</b>${rv.why ? "｜" + esc(rv.why) : ""}</div>`;
-  $("goal").innerHTML = `<div style="display:grid;gap:12px">${h}</div>`;
+  $("phases").hidden = phases.length < 2;
+  if (phases.length > 1) $("phases").innerHTML = `<div class="phases">${phases.map(p => `<div class="ph ${p.phase}${p.status === "active" ? " active" : ""}" style="flex:${Math.max(2.2, (day(p.end) - day(p.start)) / Math.max(1, total) * 10).toFixed(2)}"><b></b>${esc(PHASE[p.phase] || p.phase)}<br>${md(p.start)}</div>`).join("")}</div>`;
 }
 function bar(label, act, tgt, unit, kind){
   const a = act == null ? 0 : +act, pct = tgt ? Math.min(100, a / tgt * 100) : 0;
@@ -354,22 +376,20 @@ function renderDiet(d){
   const g = d.goal, t = g ? g.target : null, a = (g && g.actual) || {}, meals = d.diet_today || [], w7 = d.diet_7d || {};
   $("dietDay").textContent = g ? (g.flat ? "每天固定目標" : g.is_train_day ? "訓練日目標" : "休息日目標") : "";
   if (!t && !meals.length) return;
-  const eaten = a.kcal ?? meals.reduce((s, m) => s + (+m.kcal || 0), 0), remain = t ? t.kcal - eaten : null;
-  let h = `<div class="kpis">
-      <div class="kpi"><span class="n xl ${remain != null && remain < 0 ? "bad" : ""}">${remain != null ? r0(Math.abs(remain)) : "—"}<span class="u">kcal</span></span><span class="meta">${remain != null && remain < 0 ? "已超過目標" : "今天還能吃"}</span></div>
-      <div class="kpi"><span class="n l">${r0(t ? Math.max(0, t.protein_g - (a.protein_g || 0)) : null)}<span class="u">g</span></span><span class="meta">蛋白質還差</span></div>
-    </div>`;
-  if (t) h += `<div class="bars">${bar("熱量", a.kcal ?? (meals.length ? eaten : null), t.kcal, "kcal")}${bar("蛋白質", a.protein_g, t.protein_g, "g", "min")}${bar("碳水", a.carbs_g, t.carbs_g, "g")}${bar("脂肪", a.fat_g, t.fat_g, "g")}${bar("纖維", a.fiber_g, t.fiber_g, "g", "min")}</div>`;
-  if (meals.length) h += `<div class="meals">${meals.map(m => `<div class="meal"><span>${esc(m.t || "")} ${esc(m.meal || "")}｜${esc(m.items)}${m.hungry_min ? `<br><small>${esc(m.hungry_min)} 分鐘後餓</small>` : ""}</span><span class="k">${r0(m.kcal)} kcal</span></div>`).join("")}</div>`;
-  else h += `<div class="empty">今天還沒有飲食紀錄。拍照傳給 Claude 就會記進來。</div>`;
-  if (w7.days_logged) h += `<div class="meta">近 7 天記了 ${w7.days_logged} 天：平均 ${r0(w7.avg_kcal)} kcal、蛋白質 ${r0(w7.avg_protein_g)} g</div>`;
-  if ((d.diet || []).length > 1 && t) h += `<div class="fig s" id="dFig"></div>`;
-  $("diet").innerHTML = `<div style="display:grid;gap:12px">${h}</div>`;
-  if ($("dFig")) barChart($("dFig"), {label:"近 14 天熱量", items:d.diet.map(x => ({label:x.d.slice(8), v:x.kcal, color: +x.kcal > t.kcal * 1.05 ? "var(--hot)" : "var(--info)"})), ref:{v:t.kcal, label:"目標 " + t.kcal}});
-  renderDietDays(d);
+  const eaten = a.kcal ?? meals.reduce((s, m) => s + (+m.kcal || 0), 0);
+  /* 「還能吃多少」已經在最上面，這裡只留三條最要緊的；脂肪是最常超標的一項 */
+  $("diet").innerHTML = (t ? `<div class="bars">${bar("熱量", a.kcal ?? (meals.length ? eaten : null), t.kcal, "kcal")}${bar("蛋白質", a.protein_g, t.protein_g, "g", "min")}${bar("脂肪", a.fat_g, t.fat_g, "g")}</div>` : "")
+    + (meals.length ? "" : `<div class="empty"${t ? ' style="margin-top:12px"' : ""}>今天還沒有飲食紀錄。拍照傳給 Claude 就會記進來。</div>`);
+  $("dietMore").hidden = !meals.length;
+  $("dietMoreT").textContent = `${t ? "碳水、纖維、" : ""}${meals.length} 筆明細`;
+  $("dietRest").innerHTML = (t ? `<div class="bars">${bar("碳水", a.carbs_g, t.carbs_g, "g")}${bar("纖維", a.fiber_g, t.fiber_g, "g", "min")}</div>` : "")
+    + `<div class="meals">${meals.map(m => `<div class="meal"><span>${esc(m.t || "")} ${esc(m.meal || "")}｜${esc(m.items)}${m.hungry_min ? `<br><small>${esc(m.hungry_min)} 分鐘後餓</small>` : ""}</span><span class="k">${r0(m.kcal)} kcal</span></div>`).join("")}</div>`;
 }
 function renderDietDays(d){
-  const days = (d.diet_days || []).filter(x => x.d !== d.today), el = $("dietDays");
+  const days = (d.diet_days || []).filter(x => x.d !== d.today), el = $("dietDays"), t = d.goal && d.goal.target, w7 = d.diet_7d || {};
+  $("dietDaysHead").innerHTML = w7.days_logged ? `近 7 天平均 <b class="${t ? (w7.avg_kcal > t.kcal * 1.05 ? "bad" : "good") : ""}">${r0(w7.avg_kcal)}</b> kcal` : "";
+  $("dietTrend").hidden = !((d.diet || []).length > 1 && t);
+  if (!$("dietTrend").hidden) barChart($("dFig"), {label:"近 14 天熱量", items:d.diet.map(x => ({label:x.d.slice(8), v:x.kcal, color: +x.kcal > t.kcal * 1.05 ? "var(--hot)" : "var(--info)"})), ref:{v:t.kcal, label:"目標 " + t.kcal}});
   if (!days.length) { el.innerHTML = `<span class="empty">還沒有前幾天的紀錄。</span>`; return; }
   el.innerHTML = days.map(x => {
     const diff = x.target ? x.kcal - x.target : null, cls = diff == null ? "" : diff > x.target * .05 ? "bad" : diff < -x.target * .15 ? "warn" : "good";
@@ -384,29 +404,31 @@ function renderWeight(d){
   const cw = curWeight(w), last = w[w.length - 1];
   const wkAgo = w.filter(x => x.d <= iso(new Date(day(last.d) - 7 * 864e5))).pop();
   const diff = wkAgo && last.a != null && wkAgo.a != null && (day(last.d) - day(wkAgo.d)) < 15 * 864e5 ? last.a - wkAgo.a : null;
-  $("weightNums").innerHTML = `<div class="kpi"><span class="n l">${f1(cw.v)}<span class="u">kg</span></span><span class="meta">7 日平均｜${md(last.d)} 量 ${f1(last.w)}</span></div>` +
-    `<div class="kpi"><span class="n l ${diff == null ? "" : diff <= 0 ? "good" : "warn"}">${diff == null ? "—" : (diff > 0 ? "+" : "") + diff.toFixed(1)}<span class="u">kg</span></span><span class="meta">${diff == null ? "一週前沒有紀錄" : "比一週前"}</span></div>` +
-    (last.f != null ? `<div class="kpi"><span class="n l">${f1(last.f)}<span class="u">%</span></span><span class="meta">體脂${g ? `，目標 ${g.weight.target_bf}%` : ""}</span></div>` : "");
+  $("weightNums").innerHTML = `<div class="kpi"><span class="n l">${f1(cw.v)}<span class="u">kg</span></span><span class="meta">7 日平均</span></div>` +
+    (g ? `<div class="kpi"><span class="n l">${f1(Math.max(0, cw.v - g.weight.target))}<span class="u">kg</span></span><span class="meta">離目標</span></div>` : "") +
+    `<div class="kpi"><span class="n l ${diff == null ? "" : diff <= 0 ? "good" : "warn"}">${diff == null ? "—" : (diff > 0 ? "+" : "") + diff.toFixed(1)}<span class="u">kg</span></span><span class="meta">${diff == null ? "一週前沒有紀錄" : "比一週前"}</span></div>`;
   drawWeight();
 }
 function drawWeight(){
-  const d = data, g = d.goal, el = $("wFig");
-  document.querySelectorAll("#wTabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.r === wRange));
-  if (wRange === "recent") {
-    const w = d.weight || []; if (w.length < 2) { el.innerHTML = `<div class="empty">資料點不夠，量幾天之後會出現趨勢線。</div>`; $("wLegend").innerHTML = ""; return; }
+  const d = data, g = d.goal, el = $("wFig"), long = d.weight_weekly || [];
+  /* 主圖只看近 8 週，幾個月前的零星紀錄會把最近的變化壓扁；更早的看長期趨勢 */
+  const all = d.weight || [], from = all.length ? iso(new Date(+day(all[all.length - 1].d) - 56 * 864e5)) : "", w = all.filter(x => x.d >= from);
+  if (w.length < 2) { el.innerHTML = `<div class="empty">資料點不夠，量幾天之後會出現趨勢線。</div>`; $("wLegend").innerHTML = ""; }
+  else {
     const vals = w.flatMap(x => [+x.w, +x.a]).concat(g ? [+g.weight.target] : []);
-    lineChart(el, {label:"近 4 個月體重", xs:w.map(x => +day(x.d)), lo:Math.floor(Math.min(...vals) - .5), hi:Math.ceil(Math.max(...vals) + .5),
+    lineChart(el, {label:"近 8 週體重", xs:w.map(x => +day(x.d)), lo:Math.floor(Math.min(...vals) - .5), hi:Math.ceil(Math.max(...vals) + .5),
       band: g ? g.weight.band : null, ref: g ? {v:+g.weight.target, label:"目標 " + g.weight.target} : null, xl:[md(w[0].d), md(w[w.length - 1].d)],
       series:[{ys:w.map(x => x.a == null ? null : +x.a), color:"var(--info)", width:3}, {ys:w.map(x => +x.w), color:"var(--muted)", dots:true}]});
-    $("wLegend").innerHTML = `<span><i style="background:var(--info)"></i>7 日平均</span><span><i style="background:var(--muted);height:6px;width:6px;border-radius:50%"></i>每次量測</span>${g ? `<span><i style="background:var(--goSoft);height:10px"></i>目標區間</span>` : ""}<span>中間斷開＝超過 2 週沒量</span>`;
-  } else {
-    const w = d.weight_weekly || []; if (w.length < 2) return;
+    $("wLegend").innerHTML = `<span><i style="background:var(--info)"></i>7 日平均</span><span><i style="background:var(--muted);height:6px;width:6px;border-radius:50%"></i>每次量測</span>${g ? `<span><i style="background:var(--goSoft);height:10px"></i>目標區間</span>` : ""}`;
+  }
+  $("longBox").hidden = long.length < 2;
+  if (long.length > 1) {
+    const w = long;
     const ws = w.map(x => +x.w), fs = w.filter(x => x.f != null).map(x => +x.f);
     const years = [...new Set(w.map(x => x.wk.slice(0, 4)))].slice(1).map(y => ({t:+day(y + "-01-01"), label:y}));
-    lineChart(el, {label:"長期體重與體脂", right:true, xs:w.map(x => +day(x.wk)), lo:Math.floor(Math.min(...ws) - .5), hi:Math.ceil(Math.max(...ws) + .5), marks:years, xl:[w[0].wk.slice(0, 7), ""],
+    lineChart($("lFig"), {label:"長期體重與體脂", right:true, xs:w.map(x => +day(x.wk)), lo:Math.floor(Math.min(...ws) - .5), hi:Math.ceil(Math.max(...ws) + .5), marks:years, xl:[w[0].wk.slice(0, 7), ""],
       ref: g ? {v:+g.weight.target, label:"目標 " + g.weight.target} : null,
       series:[{ys:ws, color:"var(--info)", width:2.5}, {ys:w.map(x => x.f == null ? null : +x.f), color:"var(--warn)", width:1.5, op:.8, lo:Math.floor(Math.min(...fs) - .5), hi:Math.ceil(Math.max(...fs) + .5), axis:"%"}]});
-    $("wLegend").innerHTML = `<span><i style="background:var(--info)"></i>體重（左軸）</span><span><i style="background:var(--warn)"></i>體脂（右軸）</span><span>斷開＝超過 2 週沒量</span>`;
   }
 }
 function hm(min){ if (min == null) return "—"; let m = Math.round(min); if (m < 0) m += 1440; return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
@@ -416,6 +438,7 @@ function renderSleep(d){
   if (!s.length && !(w && w.nights_recorded)) return;
   const goalH = g ? +g.hours : 7, goalBed = g ? toMin(g.bed) : null;
   const avgH = w ? w.avg_sleep_h : null, bed = w ? w.avg_bedtime_min_from_midnight : null;
+  $("sleepHead").innerHTML = avgH != null ? `近 7 天平均 <b class="${avgH >= goalH ? "good" : avgH < 6 ? "bad" : "warn"}">${f1(avgH)}</b> 小時` : "近 7 天沒有資料";
   let h = `<div class="kpis">
     <div class="kpi"><span class="n xl ${avgH == null ? "" : avgH >= goalH ? "good" : avgH < 6 ? "bad" : "warn"}">${avgH != null ? f1(avgH) : "—"}<span class="u">小時</span></span><span class="meta">平均（目標 ${goalH}）</span></div>
     <div class="kpi"><span class="n l ${bed == null || goalBed == null ? "" : bed <= goalBed + (g.tol_min || 30) ? "good" : "warn"}">${hm(bed)}</span><span class="meta">平均入睡${g ? `（目標 ${esc(g.bed)}）` : ""}</span></div>
@@ -439,7 +462,7 @@ function renderActivity(d){
   const hr = lastOf("hr_min"), sp = lastOf("spo2"), hr7 = past.slice(-7).filter(x => x.hr_min != null);
   const hrAvg = hr7.length ? hr7.reduce((s, x) => s + +x.hr_min, 0) / hr7.length : null;
   const sync = (tdy || a[a.length - 1]).synced;
-  $("actSync").textContent = sync ? `同步於 ${sync}` : "手錶自動同步";
+  $("actHead").innerHTML = avg != null ? `近 7 天平均 <b>${k(avg)}</b> 步` : tdy ? `今天 <b>${k(tdy.steps)}</b> 步` : "";
   let h = `<div class="kpis">
     <div class="kpi"><span class="n xl">${tdy ? k(tdy.steps) : "—"}<span class="u">步</span></span><span class="meta">今天${tdy && tdy.synced ? `（算到 ${esc(tdy.synced.slice(6))}）` : "還沒同步"}</span></div>
     <div class="kpi"><span class="n l">${yst ? k(yst.steps) : "—"}<span class="u">步</span></span><span class="meta">昨天${yst ? `・活動 ${k(yst.kcal)} kcal` : ""}</span></div>
@@ -450,7 +473,7 @@ function renderActivity(d){
     <div class="kpi"><span class="n m">${hr ? r0(hr.hr_min) : "—"}<span class="u">bpm</span></span><span class="meta">夜間最低心率${hr ? `（${md(hr.d)}）` : ""}${hrAvg != null ? `<br>近 7 天平均 ${r0(hrAvg)}` : ""}</span></div>
     <div class="kpi"><span class="n m ${sp && +sp.spo2 < 95 ? "" : "good"}">${sp ? r0(sp.spo2) : "—"}<span class="u">%</span></span><span class="meta">血氧${sp ? `（${md(sp.d)}）` : ""}</span></div>
   </div>
-  <div class="meta">夜間心率取 0～6 點；靜止心率手錶沒有傳過來，先用夜間最低心率代替。沒戴錶睡的晚上會是「—」。</div>`;
+  <div class="meta">夜間心率取 0～6 點；靜止心率手錶沒有傳過來，先用夜間最低心率代替。沒戴錶睡的晚上會是「—」。${sync ? `<br>手錶同步於 ${esc(sync)}` : ""}</div>`;
   $("act").innerHTML = `<div style="display:grid;gap:12px">${h}</div>`;
   if ($("aFig")) { const days = past.slice(-7).concat(tdy ? [tdy] : []);
     barChart($("aFig"), {label:"近 7 天步數", items:days.map(x => ({label:x.d === d.today ? "今" : x.d.slice(8), v:x.steps, color: x.d === d.today ? "var(--line)" : "var(--info)"})), ref: avg ? {v:Math.round(avg), label:"平均 " + k(avg)} : null}); }
@@ -459,6 +482,8 @@ function renderPlan(d){
   const plan = d.plan || [];
   if (!plan.length) return;
   $("tabs").innerHTML = ["A","B","C"].map(s => `<button type="button" data-s="${s}" aria-pressed="${s === tab}">${SN[s]}</button>`).join("");
+  const add = plan.filter(p => p.ready_to_add).length;
+  $("planHead").innerHTML = add ? `<b class="good">${add}</b> 個動作可加重` : "目前都維持重量";
   const rows = plan.filter(p => p.session === tab);
   $("plan").innerHTML = rows.length ? `<div>${rows.map(p => {
     const sec = p.unit === "sec", last = p.sets ? p.sets.map(s => `${s.w != null ? (+s.w) + (sec ? "kg " : "×") : ""}${sec ? (s.s ?? "—") + "秒" : (s.r ?? "—")}`).join("　") : "還沒練過";
@@ -470,7 +495,7 @@ function renderPlan(d){
 }
 function render(d){
   data = d; $("updated").textContent = "更新於 " + md(d.today);
-  renderToday(d); renderGoal(d.goal, d.goal_review, d.weight || [], d.goal_phases || []); renderDiet(d); renderWeight(d); renderSleep(d); renderActivity(d); renderPlan(d);
+  renderToday(d); renderGoal(d.goal, d.goal_review, d.weight || [], d.goal_phases || []); renderDiet(d); renderDietDays(d); renderWeight(d); renderSleep(d); renderActivity(d); renderPlan(d);
 }
 
 async function load(refresh){
@@ -492,6 +517,15 @@ function mdLite(src){
   }
   close(); return h;
 }
+/* 跳到某一區時把收起來的內容打開：上方三格、通知連結都走這裡 */
+function openTo(id){
+  const el = $(id); if (!el) return;
+  const box = el.closest("details"); if (box) box.open = true;
+  if (id === "review") $("reviewMore").open = true;
+  (el.closest(".card") || el).scrollIntoView({block: "start"});
+}
+$("glance").addEventListener("click", ev => { const a = ev.target.closest("a"); if (a) { ev.preventDefault(); openTo(a.hash.slice(1)); } });
+window.addEventListener("hashchange", () => openTo(location.hash.slice(1)));
 /* 昨天的訓練分析（沒練就不顯示） */
 async function loadReview(){
   const y = new Date(); y.setDate(y.getDate() - 1); const yd = iso(y);
@@ -501,20 +535,20 @@ async function loadReview(){
   const pct = r.prev_volume > 0 ? Math.round((r.volume / r.prev_volume - 1) * 100) : null;
   const ST = {up:["▲","up","進步"], down:["▼","dn","比上次少"], same:["＝","eq","持平"], first:["新","nw","第一次"]};
   $("reviewDay").textContent = `${md(yd)}｜${r.title}`;
-  const nums = `<div class="rvk"><span><b>${r.sets}</b>/ ${r.planned} 組</span>`
+  const head = `<div class="rvk"><span><b>${r.sets}</b>/ ${r.planned} 組</span>`
     + (pct != null ? `<span class="${pct >= 0 ? "up" : "dn"}"><b>${pct >= 0 ? "+" : ""}${pct}%</b>總量（對上次 ${esc(r.title)}）</span>` : "")
     + (r.watch ? `<span><b>${r.watch.min ?? "—"}</b>分・平均心率 ${r.watch.avg_hr ?? "—"}・${r.watch.kcal ?? "—"} kcal</span>` : r.minutes ? `<span><b>${r.minutes}</b>分鐘（記錄時間）</span>` : "")
-    + `</div>`
-    + (r.exercises || []).map(x => { const s = ST[x.status] || ST.same;
+    + `</div>`;
+  const nums = (r.exercises || []).map(x => { const s = ST[x.status] || ST.same;
         return `<div class="rvx"><i class="${s[1]}" title="${s[2]}">${s[0]}</i><span class="nm">${esc(x.name)}${x.add_next ? '<span class="ad">下次加重</span>' : ""}</span>
           <span class="st">${esc(x.txt)}${x.sets < x.target ? `（少 ${x.target - x.sets} 組）` : ""}</span>${x.note ? `<span class="nt">${esc(x.note)}</span>` : ""}</div>`; }).join("")
     + (r.skipped && r.skipped.length ? `<div class="rvx"><i class="eq">–</i><span class="nm">跳過：${esc(r.skipped.join("、"))}</span></div>` : "")
     + (r.session_note ? `<div class="rvx"><i class="eq">✎</i><span class="nt" style="grid-column:2">${esc(r.session_note)}</span></div>` : "")
     + `<div class="meta" style="margin-top:6px">▲▼ 用每個動作最好那組的估算最大重量（e1RM）跟上次比；秒數動作比總秒數。</div>`;
-  $("reviewBody").innerHTML = cn
-    ? `<div class="coach">${cn.summary ? `<p class="sum">${esc(cn.summary)}</p>` : ""}${mdLite(cn.body)}</div><details class="rvd"><summary>數字明細</summary>${nums}</details>`
-    : nums;
-  if (location.hash === "#review") $("review").scrollIntoView({block: "start"});
+  /* 外面只放一句重點，全文和數字收在「完整分析」 */
+  $("reviewSum").innerHTML = cn && cn.summary ? `<div class="coach"><p class="sum">${esc(cn.summary)}</p></div>` : head;
+  $("reviewBody").innerHTML = cn ? `<div class="coach">${mdLite(cn.body)}</div><details class="rvd"><summary>數字明細</summary>${head}${nums}</details>` : nums;
+  if (location.hash === "#review") openTo("review");
 }
 
 /* 今日清單：打勾存到資料庫；打勾的項目當天就不再推播 */
@@ -545,7 +579,6 @@ document.addEventListener("click", ev => {
   if (b.dataset.s) { tab = b.dataset.s; renderPlan(data); }
   if (b.dataset.rest) { const id = b.dataset.rest, on = b.getAttribute("aria-pressed") !== "true"; b.disabled = true;
     App.rpc("rest_day_set", {date: id, on}).then(() => load(true)).catch(e => { b.disabled = false; showBanner("沒存到（" + App.errMsg(e) + "），再按一次。"); }); return; }
-  if (b.dataset.r) { wRange = b.dataset.r; drawWeight(); }
 });
 $("wForm").addEventListener("submit", async ev => {
   ev.preventDefault();
