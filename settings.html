@@ -74,6 +74,12 @@ ol{margin:0;padding-left:1.3em}li+li{margin-top:4px}
     <div class="meta">開關、時間、星期都可以直接改，改完自動存。</div>
     <div id="list"><div class="meta">讀取中…</div></div>
   </section>
+
+  <section class="card">
+    <h2>資料備份</h2>
+    <div class="meta" id="bkState">檢查中…</div>
+    <button class="btn" type="button" id="bkBtn">下載一份備份檔</button>
+  </section>
 </div>
 <script src="app.js"></script>
 <script>
@@ -151,8 +157,19 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("change", ev => { const row = ev.target.closest(".rm"); if (row && ev.target.dataset.act === "time" && ev.target.value) save(row.dataset.c, {at_time: ev.target.value}); });
 
+const bkTxt = at => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDate()}`; };
+async function showBk(){
+  try { const at = await App.backupSync(); $("bkState").textContent = at ? `每週自動備份，這支手機存的是 ${bkTxt(at)} 那份。` : "還沒有備份。"; }
+  catch { const at = App.cacheGet("bk_at"); $("bkState").textContent = at ? `現在連不上，手機裡有 ${bkTxt(at)} 那份。` : "現在連不上，還沒有備份。"; }
+}
+$("bkBtn").onclick = async () => {
+  const d = await App.backupLocal(); if (!d) { $("bkState").textContent = "還沒有備份，連上網路後再試。"; return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], {type: "application/json"}));
+  a.download = `fitness-backup-${String(d.taken_at).slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+};
+
 (async () => {
-  showPush();
+  showPush(); if (App.key()) showBk(); else $("bkState").textContent = "";
   if (!App.key()) { banner(App.NOKEY, true); $("list").innerHTML = ""; return; }
   try { rems = await App.rpc("push_reminders"); App.cacheSet("rems", rems); } catch (e) { rems = App.cacheGet("rems") || []; banner(App.errMsg(e), true); }
   render();

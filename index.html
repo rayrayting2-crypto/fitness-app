@@ -52,6 +52,9 @@ h1{margin:0;font-size:30px;line-height:1.05}
 .dot{width:34px;height:34px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--card) 30%,transparent);display:grid;place-items:center;font-size:13px;font-weight:500;color:var(--card)}
 .dot.done{background:var(--go);border-color:var(--go);color:var(--goInk)}
 .dot.now{border:2px solid var(--card)}
+.restrow{display:flex;gap:8px;flex-wrap:wrap}
+.restrow button{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--card) 30%,transparent);background:transparent;font-size:14px}
+.restrow button[aria-pressed=true]{background:var(--card);color:var(--ink);border-color:var(--card)}
 /* 進度尺 */
 .ruler{position:relative;height:14px;border-radius:7px;background:var(--line);overflow:hidden}
 .ruler i{position:absolute;inset:0 auto 0 0;background:var(--go);border-radius:7px}
@@ -151,6 +154,7 @@ input{font-size:16px;width:110px;min-height:44px;padding:6px 10px;border:1px sol
     <div class="t" id="todayTitle">—</div>
     <a class="go" id="goTrain" href="train.html">開始訓練 →</a>
     <div class="week" id="week" aria-label="本週訓練"></div>
+    <div class="restrow" id="restRow" role="group" aria-label="標記休息"></div>
     <div class="glance" id="glance"></div>
   </section>
 
@@ -292,22 +296,28 @@ function barChart(el, o){
 /* ---------- 各卡片 ---------- */
 function renderToday(d){
   const t = day(d.today), dow = t.getDay();
-  /* 重訓照 A→B→C 輪替（跟訓練頁同一套規則），週一羽球、週五到週日休息 */
+  /* 重訓先排最久沒練的（順序由資料庫給，跟訓練頁同一套），週一羽球、週五到週日休息；標了休息的日子順延 */
   const doneMap = new Map((d.week_days || []).map(x => [x.d, x.s]));
-  const ROT = ["A", "B", "C"], nextOf = s => ROT[(ROT.indexOf(s) + 1) % 3];
-  const plan = {}; let nx = (d.rot && d.rot.next) || (SCHEDULE[dow] && SCHEDULE[dow].s) || "A";
+  const queue = ((d.rot && d.rot.order) || ["A", "B", "C"]).slice(), take = () => { const s = queue.shift(); queue.push(s); return s; };
+  const rest = new Set((d.rest_days || []).map(x => x.d));
+  const plan = {};
   const mon = new Date(t); mon.setDate(t.getDate() - ((dow + 6) % 7));
   for (let i = 0; i < 7; i++) { const dt = new Date(mon); dt.setDate(mon.getDate() + i); const id = iso(dt), wd = (i + 1) % 7;
     if (id < d.today) continue;
     if (doneMap.has(id)) { plan[id] = doneMap.get(id); continue; }
-    if (wd === 1) plan[id] = "羽"; else if (wd >= 2 && wd <= 4) { plan[id] = nx; nx = nextOf(nx); } }
+    if (rest.has(id)) { plan[id] = "休"; continue; }
+    if (wd === 1) plan[id] = "羽"; else if (wd >= 2 && wd <= 4) plan[id] = take(); }
   const todayS = doneMap.get(d.today) || plan[d.today];
-  const sch = todayS === "羽" ? {t:"羽球", k:"羽"} : SN[todayS] ? {t:SN[todayS], s:todayS} : SCHEDULE[dow];
+  const sch = todayS === "休" ? {t:"今天休息"} : todayS === "羽" ? {t:"羽球", k:"羽"} : SN[todayS] ? {t:SN[todayS], s:todayS} : SCHEDULE[dow];
   $("todayDate").textContent = `${md(d.today)} 週${"日一二三四五六"[dow]}`;
   $("todayTitle").textContent = sch.t + (doneMap.has(d.today) ? " ✓ 練完了" : "");
-  $("goTrain").textContent = doneMap.has(d.today) ? "看今天的紀錄 →" : sch.s ? "開始訓練 →" : dow === 1 ? "記錄羽球 →" : "打開訓練記錄 →";
+  $("goTrain").textContent = doneMap.has(d.today) ? "看今天的紀錄 →" : todayS === "休" ? "打開訓練記錄 →" : sch.s ? "開始訓練 →" : dow === 1 ? "記錄羽球 →" : "打開訓練記錄 →";
   $("week").innerHTML = "一二三四五六日".split("").map((n, i) => { const dt = new Date(mon); dt.setDate(mon.getDate() + i); const id = iso(dt), dn = doneMap.has(id);
     return `<div class="day"><span class="dot${dn ? " done" : ""}${id === d.today ? " now" : ""}">${dn ? "✓" : (plan[id] || "")}</span>${n}</div>`; }).join("");
+  /* 休息標記：推播、今日清單、課表都看同一份 */
+  const tmr = new Date(t); tmr.setDate(t.getDate() + 1);
+  $("restRow").innerHTML = [[d.today, "今天休息"], [iso(tmr), "明天休息"]].filter(([id]) => !doneMap.has(id) && (rest.has(id) || [1, 2, 3, 4].includes(day(id).getDay())))
+    .map(([id, n]) => `<button type="button" data-rest="${id}" aria-pressed="${rest.has(id)}">${rest.has(id) ? "✓ " : ""}${n}</button>`).join("");
   /* 一眼看懂：今天還能吃、蛋白質還差、昨晚睡多久（點了跳到該區） */
   const g = d.goal || {}, rem = g.remaining || {}, sl = (d.sleep || []).find(x => x.d === d.today);
   const tile = (href, v, u, lbl, warn) => `<a href="${href}"${warn ? ' class="warn"' : ""}><b>${v}<small>${u}</small></b><span>${lbl}</span></a>`;
@@ -342,7 +352,7 @@ function bar(label, act, tgt, unit, kind){
 }
 function renderDiet(d){
   const g = d.goal, t = g ? g.target : null, a = (g && g.actual) || {}, meals = d.diet_today || [], w7 = d.diet_7d || {};
-  $("dietDay").textContent = g ? (g.is_train_day ? "訓練日目標" : "休息日目標") : "";
+  $("dietDay").textContent = g ? (g.flat ? "每天固定目標" : g.is_train_day ? "訓練日目標" : "休息日目標") : "";
   if (!t && !meals.length) return;
   const eaten = a.kcal ?? meals.reduce((s, m) => s + (+m.kcal || 0), 0), remain = t ? t.kcal - eaten : null;
   let h = `<div class="kpis">
@@ -464,7 +474,7 @@ function render(d){
 }
 
 async function load(refresh){
-  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {next: wt.auto_session, last: wt.last_done}; loadChecks(); loadReview(); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
+  try { const [dd0, dd1, wt] = await Promise.all([App.rpc("dashboard"), App.rpc("diet_days", [14]), App.rpc("workout_today", [null, null]).catch(() => null)]); if (wt) dd0.rot = {order: wt.order}; loadChecks(); loadReview(); showBanner(""); dd0.diet_days = dd1; App.cacheSet("dash", dd0); render(dd0); }
   catch (e) { showBanner(errMsg(e)); $("updated").textContent = "未連線"; }
 }
 /* 教練分析用的簡易 Markdown：## 標題、- 清單、1. 清單、**粗體** */
@@ -533,6 +543,8 @@ if (checks && checks.date === iso(new Date())) renderChecks();
 document.addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b || !data) return;
   if (b.dataset.s) { tab = b.dataset.s; renderPlan(data); }
+  if (b.dataset.rest) { const id = b.dataset.rest, on = b.getAttribute("aria-pressed") !== "true"; b.disabled = true;
+    App.rpc("rest_day_set", {date: id, on}).then(() => load(true)).catch(e => { b.disabled = false; showBanner("沒存到（" + App.errMsg(e) + "），再按一次。"); }); return; }
   if (b.dataset.r) { wRange = b.dataset.r; drawWeight(); }
 });
 $("wForm").addEventListener("submit", async ev => {
