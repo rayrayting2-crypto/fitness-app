@@ -176,7 +176,7 @@ footer{text-align:center}
 <script>
 {
 const PROJECT = "zakxgmsosxpnktwxpqyl", SERVER = "Supabase";
-const NAMES = {A:"上肢 A｜推＋三頭", B:"下肢＋握力", C:"上肢 B｜拉＋二頭", "羽球":"羽球"};
+const NAMES = {A:"A｜上肢 推＋三頭", B:"B｜下肢＋握力", C:"C｜上肢 拉＋二頭", "羽球":"羽球"};
 const DOW = ["日","一","二","三","四","五","六"];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -272,8 +272,8 @@ function header(){
   const d = new Date(state.date + "T00:00:00");
   const auto = state.dow === 1 ? "羽球" : state.auto_session;
   $("title").textContent = NAMES[chosen] || "訓練記錄";
-  $("sub").textContent = `${state.date.slice(5).replace("-","/")} 週${DOW[d.getDay()]}` + (auto && auto !== chosen ? `｜輪到的是${NAMES[auto]}` : !auto ? "｜今天排休息" : state.last_done && chosen !== "羽球" ? `｜照順序輪到 ${chosen}（上次 ${String(state.last_done.date).slice(5).replace("-","/")} 練 ${state.last_done.session}）` : "");
-  $("seg").innerHTML = ["A","B","C","羽球"].map(s => `<button type="button" data-s="${s}" aria-pressed="${s===chosen}">${s === "羽球" ? "羽球" : s + "｜" + NAMES[s].split("｜").pop()}</button>`).join("");
+  $("sub").textContent = `${state.date.slice(5).replace("-","/")} 週${DOW[d.getDay()]}` + (auto && auto !== chosen ? `｜輪到的是 ${auto}` : !auto ? "｜今天排休息" : state.last_done && chosen !== "羽球" ? `｜照順序輪到 ${chosen}（上次 ${String(state.last_done.date).slice(5).replace("-","/")} 練 ${state.last_done.session}）` : "");
+  $("seg").innerHTML = ["A","B","C","羽球"].map(s => `<button type="button" data-s="${s}" aria-pressed="${s===chosen}">${NAMES[s]}</button>`).join("");
   if (chosen === "羽球" || !state.exercises.length) { $("count").textContent = ""; $("progbar").style.width = "0"; return; }
   let tot = 0, dn = 0; state.exercises.forEach(e => { const p = plan(e); tot += p.rows.length; dn += p.done; });
   $("count").textContent = `${dn} / ${tot} 組`; $("progbar").style.width = (tot ? dn / tot * 100 : 0) + "%";
