@@ -17,6 +17,7 @@ async function rpc(fn, args) {
       method: "POST",
       headers: { apikey: SB_ANON, Authorization: "Bearer " + SB_ANON, "Content-Type": "application/json" },
       body: JSON.stringify({ p_key: key(), p_fn: fn, p_args: args || [] }),
+      signal: AbortSignal.timeout(15000), /* 訊號差時不要一直卡住，當成沒網路處理 */
     });
   } catch (e) { throw { code: "network", retryable: true, message: "網路連不上" }; }
   const t = await r.text();
