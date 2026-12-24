@@ -1,5 +1,5 @@
 /* Service worker：離線可開、收推播、點通知打開對應頁面 */
-const V = "fa-v6", FONTS = "fa-fonts";
+const V = "fa-v7", FONTS = "fa-fonts";
 const SHELL = ["./", "index.html", "train.html", "settings.html", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {}))))); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== FONTS).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

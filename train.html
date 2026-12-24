@@ -65,6 +65,11 @@ input[type=date]{font-size:16px;border:1px solid var(--line);background:var(--ca
 .hw h4{margin:12px 0 4px;font-size:13px;color:var(--muted);font-weight:600}.hw h4:first-child{margin-top:4px}
 .hw p,.hw ol,.hw ul{margin:0;color:var(--ink);font-size:15px;line-height:1.6}.hw ol,.hw ul{padding-left:1.3em}.hw li+li{margin-top:2px}
 .vid{display:flex;flex-direction:column;justify-content:center;min-height:52px;margin:14px 0 4px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--soft);text-decoration:none;color:var(--ink);font-weight:600}.vid small{font-weight:400;color:var(--muted);font-size:13px}
+.coach{background:var(--goSoft);border-radius:14px;padding:10px 14px;font-size:15px;line-height:1.6}
+.coach .ch{font-size:13px;color:var(--go);font-weight:700}
+.coach .ct{margin:2px 0 0;font-size:17px;font-weight:700;line-height:1.45}
+.coach summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;font-weight:600;color:var(--muted)}
+.coach p{margin:0 0 6px}.coach ul{margin:0 0 6px;padding-left:1.3em}.coach li+li{margin-top:4px}
 .awake{font-size:12px;color:var(--go)}
 .steppers{display:grid;grid-template-columns:1fr 1fr;gap:10px}.steppers.uni .st:first-child{grid-column:1/-1}
 .st{background:var(--soft);border-radius:16px;padding:10px 8px 8px;display:grid;gap:4px;justify-items:center}
@@ -230,7 +235,9 @@ async function load(){
   } catch (e) { banner(errMsg(e), true); $("sub").textContent = "未連線"; }
 }
 
-/* 建議值：雙重進階 */
+/* 教練處方：分析之後又練過這個動作就算過期，只顯示文字、不帶入數字 */
+const rxOf = ex => { const c = ex.coach; return c && Array.isArray(c.rx) && c.rx.length && !(ex.last_date && ex.last_date > c.date) ? c.rx : null; };
+/* 建議值：有教練處方照處方，沒有才用雙重進階 */
 function plan(ex){
   const last = ex.last || [], today = ex.today || [], sec = ex.unit === "sec";
   const reached = last.length >= (ex.sets || 1) && ex.hi != null && last.every(s => (sec ? s.s : s.r) >= ex.hi);
@@ -239,13 +246,19 @@ function plan(ex){
   const add = reached && ex.inc && (lastW || ex.bw) ? +ex.inc : 0;
   const nextW = add ? (hasList(ex) ? listStep(ex.wlist, lastW, 1) : ex.stack ? stackStep(lastW, 1) : (lastW || 0) + add) : null;
   const day = ex.day || {}, ss = day.skip_sets || [];
-  const n = Math.max(ex.sets || 3, last.length, today.length ? Math.max(...today.map(s => s.n)) : 0, ex.extra || 0);
+  const rx = rxOf(ex);
+  const n = Math.max(rx ? rx.length : Math.max(ex.sets || 3, last.length), today.length ? Math.max(...today.map(s => s.n)) : 0, ex.extra || 0);
   const rows = [];
   for (let i = 1; i <= n; i++){
     const t = today.find(s => s.n === i);
     if (t) { const lr = ex.uni && !sec ? lrOf(t) : null; rows.push({n:i, w:t.w, r:sec ? t.s : (lr ? lr[0] : t.r), r2: lr ? lr[1] : t.r, logged:true}); continue; }
     const skipped = !!day.skipped || ss.includes(i);
     const prevToday = today.filter(s => s.n < i).sort((a,b) => b.n - a.n)[0];
+    if (rx) { /* 今天上一組自己改過重量，就跟著他的重量走 */
+      const g = rx[i - 1] || rx[rx.length - 1], pg = prevToday && (rx[prevToday.n - 1] || rx[rx.length - 1]);
+      const own = pg && +(prevToday.w || 0) !== +(pg.w || 0);
+      rows.push({n:i, w: own ? prevToday.w : g.w ?? null, r:g.lo ?? null, r2:g.lo ?? null, logged:false, skipped}); continue;
+    }
     const l = last.find(s => s.n === i) || last[last.length - 1];
     const w = prevToday ? prevToday.w : (l ? (add ? nextW : l.w) : (ex.start ?? null));
     const r = prevToday && !l ? (sec ? prevToday.s : prevToday.r) : add ? ex.lo : (l ? (sec ? l.s : l.r) : (ex.lo ?? null));
@@ -267,6 +280,18 @@ function header(){
 }
 const lrOf = s => { const m = /左(\d+)\s*右(\d+)/.exec((s && s.note) || ""); return m ? [+m[1], +m[2]] : null; };
 function setTxt(x, s){ const lr = x.uni && x.unit !== "sec" ? lrOf(s) : null; if (lr) return `${s.w != null ? fmt(s.w) + "×" : ""}${lr[0]}/${lr[1]}`; return x.unit === "sec" ? `${s.w ? fmt(s.w) + "kg " : ""}${s.s ?? "—"}秒` : `${s.w != null ? fmt(s.w) + "×" : ""}${s.r ?? "—"}`; }
+/* 教練分析：還沒開始做這個動作時展開，做了第一組就收起來；自己點過就照自己點的 */
+const coachOpen = new Map();
+function coachHtml(e){
+  const c = e.coach; if (!c) return "";
+  const inl = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"), key = e.id + ":" + c.date;
+  const open = coachOpen.has(key) ? coachOpen.get(key) : !(e.today || []).length;
+  const body = String(c.detail || "").split("\n").filter(l => l.trim()).map(l => /^\s*[-•]\s+/.test(l) ? `<li>${inl(l.replace(/^\s*[-•]\s+/, ""))}</li>` : `<p>${inl(l)}</p>`).join("").replace(/(?:<li>.*?<\/li>)+/g, m => `<ul>${m}</ul>`);
+  const old = e.last_date && e.last_date > c.date;
+  return `<div class="coach"><div class="ch">🎯 教練分析 ${esc(c.date.slice(5).replace("-","/"))}${old ? "（之後又練過，僅供參考）" : ""}</div><p class="ct">${inl(c.tip)}</p>${body ? `<details data-coach="${esc(key)}"${open ? " open" : ""}><summary>▸ 為什麼、要注意什麼</summary>${body}</details>` : ""}</div>`;
+}
+/* 用點擊記錄，不用 toggle 事件：重畫時 open 屬性也會觸發 toggle */
+document.addEventListener("click", ev => { const s = ev.target.closest && ev.target.closest(".coach summary"); if (s) coachOpen.set(s.parentNode.dataset.coach, !s.parentNode.open); });
 const howOpen = new Set();
 function howHtml(e){
   const g = e.guide, li = a => (Array.isArray(a) ? a : []).map(x => `<li>${esc(x)}</li>`).join("");
@@ -295,7 +320,7 @@ function render(){
   const row = p.rows.find(r => r.n === sel), key = e.id + ":" + sel;
   if (row && !draft[key]) draft[key] = {w: row.w, r: row.r, r2: row.r2 ?? row.r};
   const dv = row ? draft[key] : null, wl = watchLine("重訓");
-  const hint = !e.last ? (e.start != null ? `<span class="pill hold">建議起始 ${esc(fmt(e.start))}kg，太輕太重直接改</span>` : `<span class="pill hold">第一次記錄，填今天的重量</span>`)
+  const hint = rxOf(e) ? "" : !e.last ? (e.start != null ? `<span class="pill hold">建議起始 ${esc(fmt(e.start))}kg，太輕太重直接改</span>` : `<span class="pill hold">第一次記錄，填今天的重量</span>`)
     : p.add ? `<span class="pill">上次每組都達 ${e.hi}${sec ? " 秒" : " 下"} → 今天 ${esc(fmt(p.nextW))}kg${e.stack ? "（下一格）" : ""}，${sec ? "秒數" : "次數"}從 ${e.lo} 重新追</span>`
     : p.reached ? `<span class="pill">上次每組都達 ${e.hi}${sec ? " 秒" : " 下"}，可以自己決定加重</span>`
     : `<span class="pill hold">同重量，試著比上次多${sec ? " 5 秒" : " 1 下"}</span>`;
@@ -309,6 +334,7 @@ function render(){
       <div class="fh"><h2>${esc(e.name)}</h2><span class="tgt">${e.sets ?? "—"} × ${e.lo ?? ""}${e.hi ? "–" + e.hi : ""}${sec ? " 秒" : " 下"}</span></div>
       ${e.bring ? `<div class="bring">🧤 記得帶：${esc(e.bring)}</div>` : ""}
       <div class="last">${e.last ? `<span>上次 ${esc(e.last_date.slice(5).replace("-","/"))}　<b>${esc(e.last.map(s => setTxt(e, s)).join("　"))}</b></span>` : ""}${hint}${e.last_note ? `<span class="lnote">上次備註：${esc(e.last_note)}</span>` : ""}</div>
+      ${coachHtml(e)}
       ${howHtml(e)}
       ${row ? `<div class="steppers${uni ? " uni" : ""}">
         <div class="st"><label for="inW">${e.bw ? "加重 kg（沒加留空）" : e.plates === "stack2" ? "每邊插銷 kg" : e.stack ? "配重片 kg" : e.plates === "pair" ? "槓片合計 kg" : e.plates === "pair20" ? "總重 kg（含槓）" : e.plates === "single" ? "套上的槓片 kg" : "重量 kg"}</label><div class="v"><input id="inW" inputmode="decimal" type="number" step="0.5" min="0" max="500" value="${esc(fmt(dv.w))}" placeholder="${e.bw ? "0" : "自重"}"></div>
