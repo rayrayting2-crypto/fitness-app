@@ -230,14 +230,14 @@ function cachedState(d, want){
   const all = ROT.map(s => App.cacheGet("train_" + s)).filter(c => c && c.date <= d);
   const newest = all.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
   if (!newest) return null;
-  /* 已經有當天練過的紀錄就接著練，不然照最近一次的課表往下輪 */
+  /* 已經有當天練過的紀錄就接著練，不然排最久沒練的 */
   const trained = all.filter(c => c.exercises.some(e => (e.today || []).length)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  const auto = trained && trained.date >= newest.date ? (trained.date === d ? trained.session : ROT[(ROT.indexOf(trained.session) + 1) % 3]) : newest.auto_session;
+  const auto = trained && trained.date >= newest.date ? (trained.date === d ? trained.session : (newest.order || ROT.map((_, i) => ROT[(ROT.indexOf(trained.session) + 1 + i) % 3])).find(s => s !== trained.session)) : newest.auto_session;
   const c = all.find(x => x.session === (want || auto)) || (want ? null : newest);
   if (!c) return null;
   if (c.date === d) return c;
   const dow = new Date(d + "T00:00:00").getDay() || 7;
-  return {...c, date: d, dow, auto_session: auto, session_note: null, watch: null, badminton: null,
+  return {...c, date: d, dow, auto_session: auto, rest: null, session_note: null, watch: null, badminton: null,
     exercises: c.exercises.map(e => ({...e, extra: 0, today: null, day: null, last_note: (e.day && e.day.note) || e.last_note,
       ...((e.today || []).length ? {last: e.today, last_date: c.date} : {})}))};
 }
@@ -319,7 +319,7 @@ function header(){
   const d = new Date(state.date + "T00:00:00");
   const auto = state.dow === 1 ? "羽球" : state.auto_session;
   $("title").textContent = NAMES[chosen] || "訓練記錄";
-  $("sub").textContent = `${state.date.slice(5).replace("-","/")} 週${DOW[d.getDay()]}` + (auto && auto !== chosen ? `｜輪到的是 ${auto}` : !auto ? "｜今天排休息" : state.last_done && chosen !== "羽球" ? `｜照順序輪到 ${chosen}（上次 ${String(state.last_done.date).slice(5).replace("-","/")} 練 ${state.last_done.session}）` : "");
+  $("sub").textContent = `${state.date.slice(5).replace("-","/")} 週${DOW[d.getDay()]}` + (state.rest ? "｜今天標了休息，要練還是可以照常記" : auto && auto !== chosen ? `｜輪到的是 ${auto}` : !auto ? "｜今天排休息" : state.last_done && chosen !== "羽球" ? `｜輪到 ${chosen}（最久沒練）` : "");
   $("seg").innerHTML = ["A","B","C","羽球"].map(s => `<button type="button" data-s="${s}" aria-pressed="${s===chosen}">${NAMES[s]}</button>`).join("");
   if (chosen === "羽球" || !state.exercises.length) { $("count").textContent = ""; $("progbar").style.width = "0"; return; }
   let tot = 0, dn = 0; state.exercises.forEach(e => { const p = plan(e); tot += p.rows.length; dn += p.done; });
@@ -355,7 +355,7 @@ function howHtml(e){
 document.addEventListener("toggle", ev => { const d = ev.target; if (d.dataset && d.dataset.how) { const id = +d.dataset.how; d.open ? howOpen.add(id) : howOpen.delete(id); } }, true);
 function render(){
   saveState();
-  header();
+  header(); showRest();
   if (chosen === "羽球") return renderBadminton();
   const ex = state.exercises;
   if (!ex.length) {
@@ -363,6 +363,7 @@ function render(){
     $("doBtn").hidden = true; return;
   }
   if (cur == null || !ex.find(e => e.id === cur)) cur = (ex.find(e => !isDone(e)) || ex[ex.length - 1]).id;
+  showRest();
   const e = ex.find(x => x.id === cur), p = plan(e), sec = e.unit === "sec", uni = !!e.uni && !sec;
   if (sel == null || !p.rows.find(r => r.n === sel)) sel = (p.rows.find(r => !r.logged && !r.skipped) || {n: null}).n;
   const row = p.rows.find(r => r.n === sel), key = e.id + ":" + sel;
@@ -475,7 +476,7 @@ async function logSet(){
   const fin = isDone(ex), nx = state.exercises.find(x => !isDone(x));
   if (fin && nx) cur = nx.id;
   render();
-  if (!was) startRest(ls.get("wl_rest", 90), fin ? (nx ? `下一個：${nx.name}` : "今天的動作都做完了") : `${ex.name} 第 ${n + 1} 組`);
+  if (!was) startRest(restSec(ex), fin ? (nx ? `下一個：${nx.name}` : "今天的動作都做完了") : `${ex.name} 第 ${n + 1} 組`);
   try { navigator.vibrate && navigator.vibrate(40); } catch {}
 }
 function pltUpd(){ const el = $("plt"), ex = state && state.exercises.find(e => e.id === cur); if (el && ex) el.textContent = plateTxt(ex, $("inW") ? $("inW").value : null); }
@@ -569,10 +570,15 @@ function tick(){
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (App.key()) rollDay(); keepAwake(); if (tTick) tick(); } });
 const RESTS = [60, 90, 120, 150, 180];
-function showRest(){ $("tRest").textContent = ls.get("wl_rest", 90) + "s"; }
+/* 休息秒數：這次自己改過 > 教練處方 > 自己的預設 */
+const restOwn = {}, curEx = () => view === "log" && chosen !== "羽球" && state && (state.exercises || []).find(e => e.id === cur);
+const restSec = ex => (ex && (restOwn[ex.id] || (ex.coach && ex.coach.rest))) || ls.get("wl_rest", 90);
+const mmss = s => s % 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s / 60} 分`;
+function idleLbl(){ const e = curEx(); return e && e.coach && e.coach.rest && !restOwn[e.id] ? `這個動作休息 ${mmss(e.coach.rest)}（教練處方）` : "完成一組後自動倒數"; }
+function showRest(){ $("tRest").textContent = restSec(curEx()) + "s"; if (!tTick && !$("timer").classList.contains("end")) $("tlbl").textContent = idleLbl(); }
 $("tPlus").onclick = () => { if (tTick) { ensureAudio(); tEnd += 15000; tTotal += 15; schedule((tEnd - Date.now()) / 1000); restPush((tEnd - Date.now()) / 1000, $("tlbl").textContent); tick(); } else startRest(15, "多休 15 秒"); };
-$("tStop").onclick = () => { restCancel(); cancelSched(); clearInterval(tTick); tTick = null; $("timer").className = "timer"; $("clock").textContent = "休息"; $("tlbl").textContent = "完成一組後自動倒數"; $("tbar").style.width = "0"; };
-$("tRest").onclick = () => { const c = ls.get("wl_rest", 90); ls.set("wl_rest", RESTS[(RESTS.indexOf(c) + 1) % RESTS.length]); showRest(); };
+$("tStop").onclick = () => { restCancel(); cancelSched(); clearInterval(tTick); tTick = null; $("timer").className = "timer"; $("clock").textContent = "休息"; $("tlbl").textContent = idleLbl(); $("tbar").style.width = "0"; };
+$("tRest").onclick = () => { const e = curEx(), c = restSec(e), v = RESTS.find(x => x > c) || RESTS[0]; if (e && e.coach && e.coach.rest) restOwn[e.id] = v; else ls.set("wl_rest", v); showRest(); };
 
 async function manage(){
   view = "manage"; $("manageBtn").textContent = "回到訓練"; $("dock").hidden = true; $("opt").open = false;

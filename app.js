@@ -83,6 +83,20 @@ async function pushDisable() {
 /* 每次開 app 都把訂閱再報一次（換機、瀏覽器更新訂閱時自動修復） */
 pushState().then(async st => { if (st === "on" && key()) { try { const reg = await swReady, s = (await reg.pushManager.getSubscription()).toJSON(); await rpc("push_subscribe", { endpoint: s.endpoint, keys: s.keys, ua: navigator.userAgent }); } catch {} } });
 
+/* 備份：資料庫每週一凌晨做一份，手機上的比較舊就自動抓一份存著 */
+const BK = "fa-backup", BKURL = "backup.json";
+async function backupLocal() { try { const r = await (await caches.open(BK)).match(BKURL); return r ? await r.json() : null; } catch { return null; } }
+async function backupSync(force) {
+  const have = cacheGet("bk_at");
+  if (!force && have && Date.now() - cacheGet("bk_chk") < 864e5) return have;
+  const m = await rpc("backup_meta", {}); cacheSet("bk_chk", Date.now());
+  if (!m || !m.taken_at || (!force && have === m.taken_at)) return have;
+  const d = await rpc("backup_get", {});
+  await (await caches.open(BK)).put(BKURL, new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } }));
+  cacheSet("bk_at", d.taken_at); return d.taken_at;
+}
+if (key()) setTimeout(() => backupSync().catch(() => {}), 4000);
+
 /* 底部分頁列（拇指區）：看板／訓練／提醒 */
 const ICON = {
   "index.html": '<path d="M4 13h6V4H4zm0 7h6v-5H4zm10 0h6v-9h-6zm0-16v5h6V4z"/>',
@@ -113,5 +127,5 @@ body:has(.dock:not([hidden])){padding-bottom:calc(var(--tabh) + 170px + env(safe
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", nav); else nav();
 
-window.App = { rpc, key, errMsg, NOKEY, cacheGet, cacheSet, pushState, pushEnable, pushDisable, pushDiag };
+window.App = { rpc, key, errMsg, NOKEY, cacheGet, cacheSet, pushState, pushEnable, pushDisable, pushDiag, backupSync, backupLocal };
 })();
