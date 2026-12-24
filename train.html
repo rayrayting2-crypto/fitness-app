@@ -223,11 +223,58 @@ const errMsg = e => App.errMsg(e);
 function banner(msg, err){ const b = $("banner"); b.hidden = !msg; b.textContent = msg || ""; b.className = "banner" + (err ? " err" : ""); }
 const call = (fn, args) => App.rpc(fn, args || []);
 
+/* 離線備份：每個課表最後一次的內容存在手機，沒網路也能開始練 */
+const ROT = ["A", "B", "C"];
+const saveState = () => { if (state && state.session && state.exercises) App.cacheSet("train_" + state.session, state); };
+function cachedState(d, want){
+  const all = ROT.map(s => App.cacheGet("train_" + s)).filter(c => c && c.date <= d);
+  const newest = all.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (!newest) return null;
+  /* 已經有當天練過的紀錄就接著練，不然照最近一次的課表往下輪 */
+  const trained = all.filter(c => c.exercises.some(e => (e.today || []).length)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const auto = trained && trained.date >= newest.date ? (trained.date === d ? trained.session : ROT[(ROT.indexOf(trained.session) + 1) % 3]) : newest.auto_session;
+  const c = all.find(x => x.session === (want || auto)) || (want ? null : newest);
+  if (!c) return null;
+  if (c.date === d) return c;
+  const dow = new Date(d + "T00:00:00").getDay() || 7;
+  return {...c, date: d, dow, auto_session: auto, session_note: null, watch: null, badminton: null,
+    exercises: c.exercises.map(e => ({...e, extra: 0, today: null, day: null, last_note: (e.day && e.day.note) || e.last_note,
+      ...((e.today || []).length ? {last: e.today, last_date: c.date} : {})}))};
+}
+/* 還在排隊的紀錄先套到畫面上，避免看起來像沒記到而重複記 */
+function applyPending(st){
+  for (const {fn, args} of pending) {
+    if (args[0] !== st.date) continue;
+    const ex = (st.exercises || []).find(e => e.id === (fn === "workout_log_set" ? args[2] : args[1]));
+    if (!ex) continue;
+    if (fn === "workout_log_set") ex.today = (ex.today || []).filter(s => s.n !== args[3]).concat([{n: args[3], w: args[4], r: args[5], s: args[6], note: args[7]}]).sort((a, b) => a.n - b.n);
+    else if (fn === "workout_void_set") ex.today = (ex.today || []).filter(s => s.n !== args[2]);
+    else if (fn === "workout_note") exDay(ex).note = args[2];
+    else if (fn === "workout_skip") { const dy = exDay(ex); if (args[2] == null) dy.skipped = args[3]; else dy.skip_sets = args[3] ? [...new Set(dy.skip_sets.concat(args[2]))] : dy.skip_sets.filter(x => x !== args[2]); }
+  }
+}
+async function prefetch(d){
+  for (const s of ROT) if (s !== state.session) { try { App.cacheSet("train_" + s, await call("workout_today", [d, s])); } catch { return; } }
+}
+/* app 放在背景過夜再打開，日期要換到今天；剛練過 3 小時內不換，跨午夜才不會斷成兩天 */
+let autoDay = localToday(), lastLog = 0;
+function rollDay(){
+  const t = localToday();
+  if (t === autoDay || $("date").value !== autoDay || view !== "log" || Date.now() - lastLog < 3 * 36e5) return false;
+  autoDay = t; $("date").value = t; chosen = null; load(); return true;
+}
+
 async function load(){
   const d = $("date").value || localToday();
   view = "log"; $("manageBtn").textContent = "動作清單設定"; $("dock").hidden = false;
   try {
-    state = await call("workout_today", [d, chosen && chosen !== "羽球" ? chosen : null]); banner("");
+    const want = chosen && chosen !== "羽球" ? chosen : null;
+    let offline = false;
+    try { state = await call("workout_today", [d, want]); }
+    catch (e) { const c = e && e.retryable ? cachedState(d, want) : null; if (!c) throw e; state = c; offline = true; }
+    applyPending(state);
+    banner(offline ? "現在沒有網路，先用手機裡存的課表。照常記錄，有網路會自動上傳。" : "");
+    if (!offline) prefetch(d);
     if (!chosen) chosen = state.dow === 1 ? "羽球" : state.session;
     if (chosen !== "羽球" && state.session !== chosen) return load();
     cur = null; sel = null; draft = {};
@@ -307,6 +354,7 @@ function howHtml(e){
 }
 document.addEventListener("toggle", ev => { const d = ev.target; if (d.dataset && d.dataset.how) { const id = +d.dataset.how; d.open ? howOpen.add(id) : howOpen.delete(id); } }, true);
 function render(){
+  saveState();
   header();
   if (chosen === "羽球") return renderBadminton();
   const ex = state.exercises;
@@ -374,21 +422,40 @@ function renderBadminton(){
   const btn = $("doBtn"); btn.hidden = !!wl; btn.disabled = false; btn.className = "big"; btn.dataset.mode = "bad"; btn.textContent = b ? "更新羽球時間" : "記錄羽球 ✓";
 }
 
+const offlineErr = e => !!e && (e.retryable || !e.code || e.code === "server_unavailable");
+const savePending = () => { ls.set("wl_pending", pending); showPending(); };
 async function write(fn, args){
   const query = {fn, args};
+  /* 前面還有沒上傳的就排在後面，順序才不會亂 */
+  if (pending.length) { pending.push(query); savePending(); drain(); return "queued"; }
   try { await call(fn, args); return true; }
   catch (e) {
-    if (e && (e.retryable || !e.code || e.code === "server_unavailable")) { pending.push(query); ls.set("wl_pending", pending); showPending(); return "queued"; }
+    if (offlineErr(e)) { pending.push(query); savePending(); return "queued"; }
     banner(errMsg(e), true); return false;
   }
 }
-function showPending(){ const p = $("pend"); p.hidden = !pending.length; p.innerHTML = pending.length ? `${pending.length} 筆還沒上傳（網路不穩）。<button class="btn ghost" type="button" data-act="flush">重新上傳</button>` : ""; }
-async function flush(){
-  while (pending.length) { try { await call(pending[0].fn, pending[0].args); pending.shift(); ls.set("wl_pending", pending); } catch (e) { banner(errMsg(e), true); break; } }
-  showPending(); if (!pending.length) load();
+function showPending(){
+  const p = $("pend"), bad = ls.get("wl_failed", []).length; p.hidden = !pending.length && !bad;
+  p.innerHTML = (pending.length ? `${pending.length} 筆還沒上傳（網路不穩）。<button class="btn ghost" type="button" data-act="flush">重新上傳</button>` : "") +
+    (bad ? `<div>${bad} 筆資料庫不收，已保留在手機，請截圖給 Claude。</div>` : "");
 }
+/* 依序上傳。資料庫不收的那筆移到 wl_failed，不擋後面的；沒網路或鑰匙不對就停下來等 */
+let draining = null;
+const drain = () => draining = draining || (async () => {
+  while (pending.length) {
+    const q0 = pending[0];
+    try { await call(q0.fn, q0.args); }
+    catch (e) {
+      if (offlineErr(e) || e.code === "bad_key") { banner(errMsg(e), true); return; }
+      ls.set("wl_failed", ls.get("wl_failed", []).concat([{...q0, err: e.message}]));
+    }
+    pending.shift(); savePending();
+  }
+})().finally(() => { draining = null; });
+async function flush(){ await drain(); showPending(); if (view === "log") load(); }
 function readInputs(){ const k = cur + ":" + sel, w = $("inW"), r = $("inR"), r2 = $("inR2"); if (w && r) draft[k] = {w: w.value === "" ? null : +w.value, r: r.value === "" ? null : +r.value, r2: r2 ? (r2.value === "" ? null : +r2.value) : null}; return draft[k]; }
 async function logSet(){
+  if (rollDay()) return;
   if (sw && sw.ex === cur && sw.set === sel) swToggle();
   const ex = state.exercises.find(e => e.id === cur), sec = ex.unit === "sec", n = sel, v = readInputs();
   if (!v || v.r == null || v.r < 0) { $("inR") && $("inR").focus(); return; }
@@ -400,6 +467,7 @@ async function logSet(){
   const ok = await write("workout_log_set", [state.date, chosen, ex.id, n, v.w ?? null, sec ? null : reps, sec ? v.r : null, snote]);
   btn.disabled = false;
   if (!ok) return;
+  lastLog = Date.now();
   if (ex.day && (ex.day.skip_sets || []).includes(n)) { await write("workout_skip", [state.date, ex.id, n, false]); ex.day.skip_sets = ex.day.skip_sets.filter(x => x !== n); }
   const was = (ex.today || []).some(s => s.n === n);
   ex.today = (ex.today || []).filter(s => s.n !== n).concat([{n, w: v.w, r: sec ? null : reps, s: sec ? v.r : null, note: snote}]).sort((a,b) => a.n - b.n);
@@ -499,7 +567,7 @@ function tick(){
     if (Date.now() - tEnd < 4000) { try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {} }
   }
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { keepAwake(); if (tTick) tick(); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (App.key()) rollDay(); keepAwake(); if (tTick) tick(); } });
 const RESTS = [60, 90, 120, 150, 180];
 function showRest(){ $("tRest").textContent = ls.get("wl_rest", 90) + "s"; }
 $("tPlus").onclick = () => { if (tTick) { ensureAudio(); tEnd += 15000; tTotal += 15; schedule((tEnd - Date.now()) / 1000); restPush((tEnd - Date.now()) / 1000, $("tlbl").textContent); tick(); } else startRest(15, "多休 15 秒"); };
@@ -578,7 +646,7 @@ showRest(); showPending();
 (async () => {
   if (!App.key()) { banner(App.NOKEY, true); $("sub").textContent = "未連線"; return; }
   window.addEventListener("online", () => { if (pending.length) flush(); });
-  if (pending.length) await flush(); else load();
+  if (pending.length) await drain(); load();
 })();
 }
 </script>
